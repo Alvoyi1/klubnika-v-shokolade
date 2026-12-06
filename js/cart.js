@@ -44,7 +44,7 @@
   document.body.appendChild(dr);
   var boxList = $('#boxList'), list = $('#setList'), addRow = $('#setAdd');
   boxList.innerHTML = BOXES.map(function(b){ return '<button type="button" role="radio" class="bx" data-box="' + b.id + '">' + icon(b.shape, b.c1, b.c2) + '<span>' + b.name + '</span></button>'; }).join('');
-  addRow.innerHTML = '<span>Добавить ещё:</span><div class="set-mini">' + KB.list.map(function(b){ return '<button type="button" class="mini" data-add="' + b.id + '" title="' + b.plain + '" aria-label="Добавить: ' + b.plain + '"><img src="' + b.poster + '" alt="" loading="lazy"></button>'; }).join('') + '</div>';
+  addRow.innerHTML = '<span>Добавить ещё:</span><div class="set-mini">' + KB.list.map(function(b){ return '<button type="button" class="mini" data-add="' + b.id + '" title="' + b.plain + '" aria-label="Добавить: ' + b.plain + '"><img data-src="' + b.poster + '" alt=""></button>'; }).join('') + '</div>';
   function boxName(){ for (var i = 0; i < BOXES.length; i++) if (BOXES[i].id === st.box) return BOXES[i].name; return ''; }
   function orderText(){
     var lines = ['Здравствуйте! Хочу собрать набор клубники в шоколаде.', 'Коробка: «' + boxName() + '».'];
@@ -75,7 +75,7 @@
   function sync(drop){ if (!viewer) return; viewer.setBox(st.box); viewer.setItems(KB.list.filter(function(b){ return st.items[b.id]; }).map(function(b){ return { id: b.id, qty: st.items[b.id], poster: b.poster, aspect: b.aspect }; }), drop); }
   /* ---------- open / close ---------- */
   var lastFocus = null;
-  function open(){ lastFocus = document.activeElement; dr.classList.add('open'); dr.setAttribute('aria-hidden', 'false'); document.documentElement.classList.add('set-open'); loadViewer().then(function(v){ if (v) v.start(); }); setTimeout(function(){ var x = $('.set-x'); if (x) x.focus({ preventScroll: true }); }, 60); }
+  function open(){ [].forEach.call(dr.querySelectorAll('img[data-src]'), function(im){ im.src = im.getAttribute('data-src'); im.removeAttribute('data-src'); }); lastFocus = document.activeElement; dr.classList.add('open'); dr.setAttribute('aria-hidden', 'false'); document.documentElement.classList.add('set-open'); loadViewer().then(function(v){ if (v) v.start(); }); setTimeout(function(){ var x = $('.set-x'); if (x) x.focus({ preventScroll: true }); }, 60); }
   function close(){ dr.classList.remove('open'); dr.setAttribute('aria-hidden', 'true'); document.documentElement.classList.remove('set-open'); if (viewer) setTimeout(function(){ if (!dr.classList.contains('open')) viewer.stop(); }, 600); if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true }); }
   cartBtn.addEventListener('click', open);
   cartBtn.addEventListener('pointerenter', function(){ if (!vP) import(new URL('three.module.min.js', SCRIPT_SRC || location.href).href).catch(function(){}); }, { once: true });
