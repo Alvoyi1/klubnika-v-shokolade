@@ -185,16 +185,16 @@ export function createViewer(canvas, opts = {}){
     const w = canvas.clientWidth || 300, h = canvas.clientHeight || 300; renderer.setSize(w, h, false); cam.aspect = w / h;
     const B = box ? box.B : BOXES.pinkheart; let pts = [];
     if (box){
-      const keepT = lidT; lidT = 1; applyLid(); root.updateMatrixWorld(true);
+      const keepT = lidT, keepR = rotY; lidT = 1; rotY = 0; applyLid(); root.updateMatrixWorld(true);
       const rr = root.rotation.y, rx = root.rotation.x, sc = root.scale.x; root.rotation.set(0, 0, 0); root.scale.setScalar(1); root.updateMatrixWorld(true);
       const bb = new THREE.Box3(); box.group.children.forEach(c => { if (c !== box.lid) bb.expandByObject(c); });
-      const lb = new THREE.Box3().setFromObject(box.lid); lidT = keepT; applyLid(); root.rotation.set(rx, rr, 0); root.scale.setScalar(sc); root.updateMatrixWorld(true);
+      const lb = new THREE.Box3().setFromObject(box.lid); lidT = keepT; rotY = keepR; applyLid(); root.rotation.set(rx, rr, 0); root.scale.setScalar(sc); root.updateMatrixWorld(true);
       const add = (b3, angs, top) => angs.forEach(an => { const ca = Math.cos(an), sa = Math.sin(an);
         [b3.min.x, b3.max.x].forEach(x => [b3.min.z, b3.max.z].forEach(z => [b3.min.y, b3.max.y + top].forEach(y => pts.push(new THREE.Vector3(x * ca + z * sa, y, -x * sa + z * ca))))); });
       const all = []; for (let a = 0; a < 16; a++) all.push(a / 16 * Math.PI * 2);
       const rad = Math.hypot(Math.max(-bb.min.x, bb.max.x), Math.max(-bb.min.z, bb.max.z)) * .93;     // corners of square boxes swing a bit outside the frame — fine
       all.forEach(an => [bb.min.y, bb.max.y + .2].forEach(y => pts.push(new THREE.Vector3(Math.cos(an) * rad, y, Math.sin(an) * rad))));
-      add(lb, [-.5, -.35, -.2], 0);
+      add(lb, [0], 0);
     } else pts = [new THREE.Vector3(-1.5, 0, -1.5), new THREE.Vector3(1.5, 1.5, 1.5)];
     let ymin = 1e9, ymax = -1e9; pts.forEach(p => { ymin = Math.min(ymin, p.y); ymax = Math.max(ymax, p.y); });
     const cy = ymin + (ymax - ymin) * .38, tgt = new THREE.Vector3(0, cy, 0);
@@ -248,8 +248,10 @@ export function createViewer(canvas, opts = {}){
       // lift the lid up, then lean it against the back of the box
       // closed pose -> lifted -> leaning against the back of the box, top facing the viewer
       const oy = B.d * .47 + .04, oz = -(B.d * .5 + B.d * .19 + B.lidH * .9 + .06), arc = Math.sin(e * Math.PI) * .7;
-      box.lid.position.set(0, (B.h + .02) * (1 - e) + oy * e + arc, oz * e);
-      box.lid.rotation.x = e * 1.18;
+      // once open, the lid stays behind the box from the viewer's side (it never swings in front of the berries)
+      const wr = Math.atan2(Math.sin(rotY), Math.cos(rotY)), a = -wr * e;
+      box.lid.position.set(oz * e * Math.sin(a), (B.h + .02) * (1 - e) + oy * e + arc, oz * e * Math.cos(a));
+      box.lid.rotation.order = 'YXZ'; box.lid.rotation.set(e * 1.18, a, 0);
     }
     dirty = 2;
   }
@@ -278,7 +280,7 @@ export function createViewer(canvas, opts = {}){
     const rdt = Math.min(.25, (now - (tPrev || now)) / 1000), dt = Math.min(.05, rdt); tPrev = now; Tm += dt;
     if (!drag){ rotY += rotV * dt; rotV *= Math.exp(-3 * dt); if (Tm - lastInput > 2.5){ rotY += dt * .22; } tiltX *= Math.exp(-2 * dt); }
     root.rotation.y = rotY; root.rotation.x = tiltX;
-    if (Math.abs(lidT - lidOpen) > .001){ lidT += Math.sign(lidOpen - lidT) * Math.min(Math.abs(lidOpen - lidT), rdt * 1.4); applyLid(); }
+    if (Math.abs(lidT - lidOpen) > .001){ lidT += Math.sign(lidOpen - lidT) * Math.min(Math.abs(lidOpen - lidT), rdt * 1.4); } applyLid();
     const showB = box && (box.B.win || lidT > .32); berries.forEach(b => { b.visible = showB; b.userData.sh.visible = showB; });
     swap = Math.min(1, swap + dt * 2.5); const sc = .9 + .1 * (1 - Math.pow(1 - swap, 3)); root.scale.setScalar(sc);
     berries.forEach(b => { const to = b.userData.to; if (!to) return;
