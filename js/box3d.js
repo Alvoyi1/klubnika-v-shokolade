@@ -3,7 +3,7 @@ import * as THREE from './three.module.min.js';
 import { RoomEnvironment } from './RoomEnvironment.js';
 
 export const BOXES = {
-  window:     { name: 'Белая с окошком',  shape: 'rect',    w: 2.5, d: 2.5, h: .52, lidH: .1,  out: '#f6f5f2', inn: '#fbfaf7', lidC: '#f7f6f3', lid: 'hinge', win: true },
+  window:     { name: 'Белая с окошком',  shape: 'rect',    w: 2.5, d: 2.5, h: .6, lidH: .1,  out: '#f6f5f2', inn: '#fbfaf7', lidC: '#f7f6f3', lid: 'hinge', win: true },
   whitebox:   { name: 'Белая классика',   shape: 'rect',    w: 2.5, d: 2.5, h: .42, lidH: .42, out: '#f8f7f4', inn: '#fdfcfa', lidC: '#f9f8f5', lid: 'lift' },
   round:      { name: 'Круглая шляпная',  shape: 'circle',  w: 2.5, d: 2.5, h: 1.0, lidH: .3,  out: '#e8dccb', inn: '#efe5d7', lidC: '#eadfcf', lid: 'lift' },
   oval:       { name: 'Розовая овальная', shape: 'ellipse', w: 3.0, d: 2.0, h: .82, lidH: .3,  out: '#f3a7b9', inn: '#f7c3cf', lidC: '#f2a3b6', lid: 'lift', ribbon: true, pattern: true },
@@ -191,7 +191,7 @@ export function createViewer(canvas, opts = {}){
         const sh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sp.userData.sh = sh; root.add(sh);
         root.add(sp);
       }
-      const [x, y] = pts[i] || [0, 0], hgt = s * 1.62, wid = hgt * (it.aspect || .733);
+      const [x, y] = pts[i] || [0, 0], hgt = B.win ? Math.min(s * 1.62, (B.h - floorY) * .97) : s * 1.62, wid = hgt * (it.aspect || .733);
       sp.scale.set(wid, hgt, 1);
       sp.userData.to = new THREE.Vector3(x, floorY, -y);
       if (isNew){ sp.position.set(x, dropNew ? B.h + 2.2 + i * .02 : floorY, -y); sp.userData.vy = 0; sp.userData.drop = dropNew; }
@@ -224,10 +224,11 @@ export function createViewer(canvas, opts = {}){
   const ro = new ResizeObserver(fit); ro.observe(canvas);
   function frame(now){
     if (!running) return; requestAnimationFrame(frame);
-    const dt = Math.min(.05, (now - (tPrev || now)) / 1000); tPrev = now; Tm += dt;
+    const rdt = Math.min(.25, (now - (tPrev || now)) / 1000), dt = Math.min(.05, rdt); tPrev = now; Tm += dt;
     if (!drag){ rotY += rotV * dt; rotV *= Math.exp(-3 * dt); if (Tm - lastInput > 2.5){ rotY += dt * .22; } tiltX *= Math.exp(-2 * dt); }
     root.rotation.y = rotY; root.rotation.x = tiltX;
-    if (Math.abs(lidT - lidOpen) > .001){ lidT += Math.sign(lidOpen - lidT) * Math.min(Math.abs(lidOpen - lidT), dt * 1.4); applyLid(); }
+    if (Math.abs(lidT - lidOpen) > .001){ lidT += Math.sign(lidOpen - lidT) * Math.min(Math.abs(lidOpen - lidT), rdt * 1.4); applyLid(); }
+    const showB = box && (box.B.win || lidT > .32); berries.forEach(b => { b.visible = showB; b.userData.sh.visible = showB; });
     swap = Math.min(1, swap + dt * 2.5); const sc = .9 + .1 * (1 - Math.pow(1 - swap, 3)); root.scale.setScalar(sc);
     berries.forEach(b => { const to = b.userData.to; if (!to) return;
       if (b.userData.drop && b.position.y > to.y + .001){ b.userData.vy -= 14 * dt; b.position.y += b.userData.vy * dt; if (b.position.y <= to.y){ b.position.y = to.y; b.userData.vy = -b.userData.vy * .28; if (Math.abs(b.userData.vy) < .4){ b.userData.vy = 0; b.userData.drop = false; } } }
