@@ -60,6 +60,19 @@ function patternTex(){                         // our own minimalist berry patte
 }
 function blobTex(){ const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(60,10,30,.55)'); g.addColorStop(1, 'rgba(60,10,30,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); return t; }
 
+/* ---------- 3D berry impostors: every berry shows the frame of its own 360° turntable that matches the view angle ---------- */
+function impMat(){
+  return new THREE.ShaderMaterial({
+    uniforms: { map: { value: null }, uA: { value: new THREE.Vector2() }, uB: { value: new THREE.Vector2() }, uS: { value: new THREE.Vector2(1, 1) }, uT: { value: 0 }, uO: { value: 1 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform sampler2D map; uniform vec2 uA, uB, uS; uniform float uT, uO; varying vec2 vUv;\n' +
+      'void main(){ vec2 q = (vec2(.004) + vec2(vUv.x, 1.0 - vUv.y) * .992) * uS; vec4 a = texture2D(map, uA + q), b = texture2D(map, uB + q);\n' +
+      '  float al = mix(a.a, b.a, uT); if (al < .06) discard; vec3 c = (a.rgb * a.a * (1.0 - uT) + b.rgb * b.a * uT) / max(al, 1e-3);\n' +
+      '  gl_FragColor = vec4(c, al * uO);\n  #include <colorspace_fragment>\n}',
+    transparent: true, depthWrite: true, side: THREE.DoubleSide
+  });
+}
+
 /* ---------- box model ---------- */
 function buildBox(B){
   const g = new THREE.Group(), T = .04;
@@ -161,13 +174,37 @@ export function createViewer(canvas, opts = {}){
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShadowMaterial({ opacity: .16 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   const root = new THREE.Group(); scene.add(root);
   const loader = new THREE.TextureLoader(), texCache = {}, blob = blobTex();
+  const sheetTex = (url, cb) => { let t = texCache[url]; if (t){ if (t.userData.ok) cb(t); else t.userData.cbs.push(cb); return t; }
+    t = texCache[url] = new THREE.Texture(); t.userData = { ok: false, cbs: [cb] }; t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter;
+    const im = new Image(); im.decoding = 'async'; im.onload = () => { t.image = im; t.needsUpdate = true; t.userData.ok = true; t.userData.cbs.forEach(f => f(t)); t.userData.cbs = []; dirty = 2; }; im.src = url; return t; };
   const tex = (url) => texCache[url] || (texCache[url] = loader.load(url, () => { dirty = 2; }, undefined, () => {}), texCache[url].colorSpace = THREE.SRGBColorSpace, texCache[url].anisotropy = 4, texCache[url]);
+  const PLANE = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0); let SEQ = 0; const _v = new THREE.Vector3();
   let box = null, boxId = null, berries = [], lidOpen = 1, lidT = 1, rotY = -.35, rotV = 0, tiltX = 0, drag = null, dirty = 2, items = [], lastInput = -9, running = false, tPrev = 0, Tm = 0, swap = 1;
+  const PITCH = .5;                                   // ~29° looking down: inside of the box visible, berries still read as side views
   function fit(){
     const w = canvas.clientWidth || 300, h = canvas.clientHeight || 300; renderer.setSize(w, h, false); cam.aspect = w / h;
-    const B = box ? box.B : BOXES.pinkheart, t = Math.tan(cam.fov * Math.PI / 360), M = Math.max(B.w, B.d);
-    const Rh = M * .56 + .12, Rv = M * .42 + .3 + B.d * .14, dist = Math.max(Rh / (t * cam.aspect), Rv / t) * 1.08;
-    cam.position.set(0, dist * .66, dist * .78); cam.lookAt(0, B.h * .3 + B.d * .12, -.45); cam.updateProjectionMatrix(); dirty = 2;
+    const B = box ? box.B : BOXES.pinkheart; let pts = [];
+    if (box){
+      const keepT = lidT; lidT = 1; applyLid(); root.updateMatrixWorld(true);
+      const rr = root.rotation.y, rx = root.rotation.x, sc = root.scale.x; root.rotation.set(0, 0, 0); root.scale.setScalar(1); root.updateMatrixWorld(true);
+      const bb = new THREE.Box3(); box.group.children.forEach(c => { if (c !== box.lid) bb.expandByObject(c); });
+      const lb = new THREE.Box3().setFromObject(box.lid); lidT = keepT; applyLid(); root.rotation.set(rx, rr, 0); root.scale.setScalar(sc); root.updateMatrixWorld(true);
+      const add = (b3, angs, top) => angs.forEach(an => { const ca = Math.cos(an), sa = Math.sin(an);
+        [b3.min.x, b3.max.x].forEach(x => [b3.min.z, b3.max.z].forEach(z => [b3.min.y, b3.max.y + top].forEach(y => pts.push(new THREE.Vector3(x * ca + z * sa, y, -x * sa + z * ca))))); });
+      const all = []; for (let a = 0; a < 16; a++) all.push(a / 16 * Math.PI * 2);
+      const rad = Math.hypot(Math.max(-bb.min.x, bb.max.x), Math.max(-bb.min.z, bb.max.z)) * .93;     // corners of square boxes swing a bit outside the frame — fine
+      all.forEach(an => [bb.min.y, bb.max.y + .2].forEach(y => pts.push(new THREE.Vector3(Math.cos(an) * rad, y, Math.sin(an) * rad))));
+      add(lb, [-.5, -.35, -.2], 0);
+    } else pts = [new THREE.Vector3(-1.5, 0, -1.5), new THREE.Vector3(1.5, 1.5, 1.5)];
+    let ymin = 1e9, ymax = -1e9; pts.forEach(p => { ymin = Math.min(ymin, p.y); ymax = Math.max(ymax, p.y); });
+    const cy = ymin + (ymax - ymin) * .38, tgt = new THREE.Vector3(0, cy, 0);
+    let lo = 1, hi = 60;
+    for (let k = 0; k < 26; k++){
+      const d = (lo + hi) / 2; cam.position.set(0, cy + d * Math.sin(PITCH), d * Math.cos(PITCH)); cam.lookAt(tgt); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+      let ok = true; for (const p of pts){ const q = p.clone().project(cam); if (Math.abs(q.x) > .9 || Math.abs(q.y) > .86 || q.z > 1){ ok = false; break; } }
+      if (ok) hi = d; else lo = d;
+    }
+    cam.position.set(0, cy + hi * Math.sin(PITCH), hi * Math.cos(PITCH)); cam.lookAt(tgt); cam.updateProjectionMatrix(); dirty = 2;
   }
   function disposeObj(o){ o.traverse(m => { if (m.geometry) m.geometry.dispose(); const mm = Array.isArray(m.material) ? m.material : (m.material ? [m.material] : []); mm.forEach(x => { if (x.map && !Object.values(texCache).includes(x.map) && x.map !== blob) x.map.dispose(); x.dispose(); }); }); }
   function setBox(id){
@@ -186,19 +223,21 @@ export function createViewer(canvas, opts = {}){
       const key = it.id; let sp = keep[key] && keep[key].shift();
       const isNew = !sp;
       if (!sp){
-        const m = new THREE.SpriteMaterial({ map: tex(it.poster), alphaTest: .35, transparent: true, depthWrite: true });
-        sp = new THREE.Sprite(m); sp.userData.key = key; sp.center.set(.5, .04);
+        const m = impMat(); sp = new THREE.Mesh(PLANE, m); sp.userData.key = key; sp.userData.yaw = (SEQ++ * 2.39996) % (Math.PI * 2);
+        sp.userData.bx = it.bx; sp.userData.ready = false;
+        const pt = tex(it.poster); pt.flipY = false; m.uniforms.map.value = pt; m.uniforms.uS.value.set(1, 1);
+        if (it.bx){ const bx = it.bx; sheetTex(it.bx.f, (t) => { if (!sp.parent) return; m.uniforms.map.value = t; m.uniforms.uS.value.set(1 / bx.cols, 1 / bx.rows); sp.userData.ready = true; }); }
         const sh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sp.userData.sh = sh; root.add(sh);
         root.add(sp);
       }
-      const [x, y] = pts[i] || [0, 0], hgt = B.win ? Math.min(s * 1.62, (B.h - floorY) * .97) : s * 1.62, wid = hgt * (it.aspect || .733);
+      const [x, y] = pts[i] || [0, 0], hgt = B.win ? Math.min(s * 1.62, (B.h - floorY) * .97) : s * 1.62, wid = hgt * (it.bx ? it.bx.cw / it.bx.ch : (it.aspect || .733));
       sp.scale.set(wid, hgt, 1);
       sp.userData.to = new THREE.Vector3(x, floorY, -y);
       if (isNew){ sp.position.set(x, dropNew ? B.h + 2.2 + i * .02 : floorY, -y); sp.userData.vy = 0; sp.userData.drop = dropNew; }
-      const sh = sp.userData.sh; sh.scale.set(s * .9, s * .55, 1); sh.position.set(x, floorY + .004, -y);
+      const sh = sp.userData.sh; sh.scale.set(wid * 1.15, wid * .62, 1); sh.position.set(x, floorY + .004, -y);
       next.push(sp);
     });
-    Object.values(keep).flat().forEach(b => { root.remove(b); root.remove(b.userData.sh); b.material.dispose(); b.userData.sh.geometry.dispose(); b.userData.sh.material.dispose(); });
+    Object.values(keep).flat().forEach(b => { root.remove(b); root.remove(b.userData.sh); b.material.dispose(); b.userData.sh.material.dispose(); });
     berries = next; dirty = 2;
   }
   function setItems(list, dropNew = true){ items = list.filter(x => x.qty > 0); layoutBerries(dropNew); }
@@ -214,11 +253,23 @@ export function createViewer(canvas, opts = {}){
     }
     dirty = 2;
   }
+  function updImpostors(){
+    root.updateMatrixWorld(true);
+    berries.forEach(b => {
+      b.getWorldPosition(_v); const dx = cam.position.x - _v.x, dz = cam.position.z - _v.z, face = Math.atan2(dx, dz);
+      b.rotation.y = face - rotY;                       // yaw-only billboard: never tilts with camera pitch
+      const u = b.material.uniforms; if (!b.userData.ready) return;
+      const bx = b.userData.bx, N = bx.n, th = rotY + b.userData.yaw - face;
+      let f = (bx.zero - th / (Math.PI * 2) * N) % N; if (f < 0) f += N;
+      const i = Math.floor(f), j = (i + 1) % N, t = f - i;
+      u.uA.value.set((i % bx.cols) / bx.cols, Math.floor(i / bx.cols) / bx.rows); u.uB.value.set((j % bx.cols) / bx.cols, Math.floor(j / bx.cols) / bx.rows); u.uT.value = t;
+    });
+  }
   function toggleLid(open){ lidOpen = open === undefined ? (lidOpen ? 0 : 1) : (open ? 1 : 0); lastInput = Tm; start(); return lidOpen; }
   // drag to rotate
   canvas.style.touchAction = 'pan-y';
   canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, r: rotY, t: tiltX, id: e.pointerId }; lastInput = Tm; canvas.classList.add('grabbing'); start(); });
-  addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; const nr = drag.r + dx * .011; rotV = (nr - rotY) * 30; rotY = nr; tiltX = Math.max(-.25, Math.min(.35, drag.t + dy * .004)); lastInput = Tm; dirty = 2; }, { passive: true });
+  addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; const nr = drag.r + dx * .011; rotV = (nr - rotY) * 30; rotY = nr; tiltX = Math.max(-.05, Math.min(.07, drag.t + dy * .0015)); lastInput = Tm; dirty = 2; }, { passive: true });
   const end = e => { if (drag && (!e || e.pointerId === drag.id)){ drag = null; canvas.classList.remove('grabbing'); } };
   addEventListener('pointerup', end); addEventListener('pointercancel', end);
   const ro = new ResizeObserver(fit); ro.observe(canvas);
@@ -234,11 +285,11 @@ export function createViewer(canvas, opts = {}){
       if (b.userData.drop && b.position.y > to.y + .001){ b.userData.vy -= 14 * dt; b.position.y += b.userData.vy * dt; if (b.position.y <= to.y){ b.position.y = to.y; b.userData.vy = -b.userData.vy * .28; if (Math.abs(b.userData.vy) < .4){ b.userData.vy = 0; b.userData.drop = false; } } }
       else { b.position.y += (to.y - b.position.y) * Math.min(1, dt * 12); }
       b.position.x += (to.x - b.position.x) * Math.min(1, dt * 9); b.position.z += (to.z - b.position.z) * Math.min(1, dt * 9); });
-    renderer.render(scene, cam);
+    updImpostors(); renderer.render(scene, cam);
   }
   function start(){ if (!running){ running = true; tPrev = 0; requestAnimationFrame(frame); } }
   function stop(){ running = false; }
   fit();
   return { setBox, setItems, toggleLid, start, stop, get lidOpen(){ return !!lidOpen; }, get boxId(){ return boxId; }, renderer, scene, cam, _state: () => ({ box: boxId, berries: berries.length, lid: lidT, rotY }) ,
-    pose(r, lid){ rotY = r; if (lid !== undefined){ lidOpen = lidT = lid; applyLid(); } lastInput = Tm + 1e6; renderer.render(scene, cam); } };
+    pose(r, lid){ rotY = r; rotV = 0; tiltX = 0; root.rotation.set(0, r, 0); if (lid !== undefined){ lidOpen = lidT = lid; applyLid(); } const showB = box && (box.B.win || lidT > .32); berries.forEach(b => { b.visible = showB; b.userData.sh.visible = showB; if (b.userData.to){ b.position.copy(b.userData.to); b.userData.drop = false; } }); lastInput = Tm + 1e6; updImpostors(); renderer.render(scene, cam); }, ready: () => berries.every(b => b.userData.ready), _frames: () => berries.map(b => b.userData.ready ? b.material.uniforms.uA.value.toArray().map(v => v.toFixed(3)).join(',') : 'poster') };
 }

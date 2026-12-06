@@ -72,7 +72,7 @@
     }).catch(function(e){ $('#boxLd').innerHTML = 'Не удалось загрузить 3D — набор всё равно можно отправить'; console.warn(e); });
     return vP;
   }
-  function sync(drop){ if (!viewer) return; viewer.setBox(st.box); viewer.setItems(KB.list.filter(function(b){ return st.items[b.id]; }).map(function(b){ return { id: b.id, qty: st.items[b.id], poster: b.poster, aspect: b.aspect }; }), drop); }
+  function sync(drop){ if (!viewer) return; viewer.setBox(st.box); viewer.setItems(KB.list.filter(function(b){ return st.items[b.id]; }).map(function(b){ return { id: b.id, qty: st.items[b.id], poster: b.poster, aspect: b.aspect, bx: b.bx }; }), drop); }
   /* ---------- open / close ---------- */
   var lastFocus = null;
   function open(){ [].forEach.call(dr.querySelectorAll('img[data-src]'), function(im){ im.src = im.getAttribute('data-src'); im.removeAttribute('data-src'); }); lastFocus = document.activeElement; dr.classList.add('open'); dr.setAttribute('aria-hidden', 'false'); document.documentElement.classList.add('set-open'); loadViewer().then(function(v){ if (v) v.start(); }); setTimeout(function(){ var x = $('.set-x'); if (x) x.focus({ preventScroll: true }); }, 60); }
