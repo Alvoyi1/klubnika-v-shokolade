@@ -3,12 +3,12 @@ import * as THREE from './three.module.min.js';
 import { RoomEnvironment } from './RoomEnvironment.js';
 
 export const BOXES = {
-  window:     { name: 'Белая с окошком',  shape: 'rect',    w: 2.5, d: 2.5, h: .6, lidH: .1,  out: '#f6f5f2', inn: '#fbfaf7', lidC: '#f7f6f3', lid: 'hinge', win: true },
-  whitebox:   { name: 'Белая классика',   shape: 'rect',    w: 2.5, d: 2.5, h: .42, lidH: .42, out: '#f8f7f4', inn: '#fdfcfa', lidC: '#f9f8f5', lid: 'lift' },
-  round:      { name: 'Круглая шляпная',  shape: 'circle',  w: 2.5, d: 2.5, h: 1.0, lidH: .3,  out: '#e8dccb', inn: '#efe5d7', lidC: '#eadfcf', lid: 'lift' },
-  oval:       { name: 'Розовая овальная', shape: 'ellipse', w: 3.0, d: 2.0, h: .82, lidH: .3,  out: '#f3a7b9', inn: '#f7c3cf', lidC: '#f2a3b6', lid: 'lift', ribbon: true, pattern: true },
-  pinkheart:  { name: 'Розовое сердце',   shape: 'heart',   w: 2.8, d: 2.5, h: .62, lidH: .3,  out: '#ec5f97', inn: '#f39abb', lidC: '#ee6a9f', lid: 'lift' },
-  whiteheart: { name: 'Белое сердце',     shape: 'heart',   w: 2.8, d: 2.5, h: .62, lidH: .3,  out: '#f7f6f4', inn: '#fbfbfa', lidC: '#f8f7f5', lid: 'lift', tissue: true }
+  window:     { name: 'Белая с окошком',  shape: 'rect',    w: 2.5, d: 2.5, h: .6, tissueC: '#f4b3c9', lidH: .1,  out: '#f6f5f2', inn: '#fbfaf7', lidC: '#f7f6f3', lid: 'hinge', win: true },
+  whitebox:   { name: 'Белая классика',   shape: 'rect',    w: 2.5, d: 2.5, h: .42, tissueC: '#f4b3c9', lidH: .42, out: '#f8f7f4', inn: '#fdfcfa', lidC: '#f9f8f5', lid: 'lift' },
+  round:      { name: 'Круглая шляпная',  shape: 'circle',  w: 2.5, d: 2.5, h: .8, tissueC: '#f4b3c9', lidH: .3,  out: '#e8dccb', inn: '#efe5d7', lidC: '#eadfcf', lid: 'lift' },
+  oval:       { name: 'Розовая овальная', shape: 'ellipse', w: 3.0, d: 2.0, h: .72, tissueC: '#ffffff', lidH: .3,  out: '#f3a7b9', inn: '#f7c3cf', lidC: '#f2a3b6', lid: 'lift', ribbon: true, pattern: true },
+  pinkheart:  { name: 'Розовое сердце',   shape: 'heart',   w: 2.8, d: 2.5, h: .62, tissueC: '#ffffff', lidH: .3,  out: '#ec5f97', inn: '#f39abb', lidC: '#ee6a9f', lid: 'lift' },
+  whiteheart: { name: 'Белое сердце',     shape: 'heart',   w: 2.8, d: 2.5, h: .62, tissueC: '#f4b3c9', lidH: .3,  out: '#f7f6f4', inn: '#fbfbfa', lidC: '#f8f7f5', lid: 'lift', tissue: true }
 };
 
 /* ---------- 2D outlines (shape space: x right, y = towards the back) ---------- */
@@ -73,6 +73,17 @@ function impMat(){
   });
 }
 
+/* ---------- fluted paper cup (тарталетка) ---------- */
+let CUPG = null;
+function cupGeo(){
+  if (CUPG) return CUPG;
+  const g = new THREE.CylinderGeometry(1, .74, 1, 96, 3, true); const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++){ const x = p.getX(i), z = p.getZ(i), y = p.getY(i), a = Math.atan2(z, x), r = 1 + .055 * Math.cos(a * 30) * (y + .5 + .25); p.setXYZ(i, x * r, y + .5, z * r); }
+  g.computeVertexNormals(); CUPG = g; return g;
+}
+const CUPM = new THREE.MeshStandardMaterial({ color: '#fffaf7', roughness: .62, side: THREE.DoubleSide, envMapIntensity: .8 });
+const CUPB = new THREE.CircleGeometry(.76, 48).rotateX(-Math.PI / 2);
+
 /* ---------- box model ---------- */
 function buildBox(B){
   const g = new THREE.Group(), T = .04;
@@ -87,7 +98,7 @@ function buildBox(B){
     const band = new THREE.Mesh(extrude(toShape(outline(B, .014), outline(B, -.004)), .24, .006), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .32, metalness: .05, envMapIntensity: 1 }));
     band.position.y = .12; band.castShadow = true; g.add(band);
   }
-  if (B.tissue) g.add(tissue(B, inner));
+  if (B.tissueC) g.add(tissue(B, inner));
   // lid
   const lid = new THREE.Group(), lidIn = new THREE.Group(); lid.add(lidIn);
   const lo = outline(B, .03), li = outline(B, .03 - T);
@@ -116,32 +127,64 @@ function buildBox(B){
   return { group: g, lid, B };
 }
 function tissue(B, inner){
-  // crumpled tissue paper: a flat-shaded wrinkled sheet rising up to the walls
-  const n = 46, pts = outline(B, -.05), pos = [], idx = [], map = new Map();
-  const scaleIn = (x, y) => { let lo = 0, hi = 1; for (let k = 0; k < 9; k++){ const m = (lo + hi) / 2; if (inside(pts, x / Math.max(m, 1e-3), y / Math.max(m, 1e-3))) hi = m; else lo = m; } return hi; };
-  const W = B.w / 2, D = B.d / 2;
-  for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++){
-    const x = -W + 2 * W * i / n, y = -D + 2 * D * j / n; if (!inside(pts, x, y)) continue;
-    const k = scaleIn(x, y), e = Math.max(0, (k - .62) / .38), rise = e * e * (B.h * .92);
-    const wr = .035 * Math.sin(x * 9.1 + y * 3.7) * Math.cos(y * 7.3 - x * 2.1) + .02 * Math.sin(x * 23 + y * 17);
-    map.set(i * 1000 + j, pos.length / 3); pos.push(x, .03 + rise + wr * (.4 + e), -y);
+  // crumpled tissue paper: a radial sheet (smooth edge along the walls) with soft folds rising up the walls
+  const edge = outline(B, -.045, 128), NA = edge.length, NR = 22, cx = 0, cy = B.shape === 'heart' ? B.d * .04 : 0, pos = [], idx = [];
+  for (let r = 0; r <= NR; r++){
+    const k = r / NR, e = Math.max(0, (k - .86) / .14), rise = (e * e * (3 - 2 * e)) * B.h * .9;
+    for (let i = 0; i < NA; i++){
+      const [ex, ey] = edge[i], an = i / NA * Math.PI * 2;
+      const x = cx + (ex - cx) * k, y = cy + (ey - cy) * k;
+      const fold = (.05 * Math.sin(an * 13 + k * 4.0) + .03 * Math.sin(an * 29 - k * 7) + .018 * Math.sin(x * 21 + y * 15)) * (.12 + e * 1.1);
+      const inw = e * .06 * (.5 + .5 * Math.sin(an * 13 + 1.3));                   // folds bulge inwards a little
+      pos.push(x - (ex - cx) * inw * .15, .03 + rise + fold, -(y - (ey - cy) * inw * .15));
+    }
   }
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++){
-    const a = map.get(i * 1000 + j), b = map.get((i + 1) * 1000 + j), c = map.get(i * 1000 + j + 1), d = map.get((i + 1) * 1000 + j + 1);
-    if (a !== undefined && b !== undefined && c !== undefined) idx.push(a, c, b);
-    if (b !== undefined && c !== undefined && d !== undefined) idx.push(b, c, d);
+  for (let r = 0; r < NR; r++) for (let i = 0; i < NA; i++){
+    const a = r * NA + i, b = r * NA + (i + 1) % NA, c = a + NA, d = b + NA; idx.push(a, c, b, b, c, d);
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .55, flatShading: true, side: THREE.DoubleSide, envMapIntensity: .9 }));
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: B.tissueC || '#ffffff', roughness: .66, side: THREE.DoubleSide, envMapIntensity: .9 }));
   m.receiveShadow = true; m.castShadow = false; m.userData.tissue = true; return m;
 }
 
 /* ---------- berry arrangement ---------- */
+function polyArea(P){ let a = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) a += P[j][0] * P[i][1] - P[i][0] * P[j][1]; return Math.abs(a) / 2; }
+function clampIn(P, p){                         // move a point back inside the polygon (nearest point on the edge)
+  if (inside(P, p[0], p[1])) return;
+  let best = 1e9, bx = p[0], by = p[1];
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++){
+    const ax = P[j][0], ay = P[j][1], ex = P[i][0] - ax, ey = P[i][1] - ay, L = ex * ex + ey * ey || 1;
+    const t = Math.max(0, Math.min(1, ((p[0] - ax) * ex + (p[1] - ay) * ey) / L)), qx = ax + ex * t, qy = ay + ey * t, d = (qx - p[0]) ** 2 + (qy - p[1]) ** 2;
+    if (d < best){ best = d; bx = qx; by = qy; }
+  }
+  p[0] = bx; p[1] = by;
+}
+// spread n cups evenly over the whole floor (like berries packed edge to edge in the reference photo)
+function relax(B, init, n){
+  const A0 = polyArea(outline(B, -.05));
+  let s = Math.sqrt(A0 / (n * .866)), P = outline(B, -.05 - s * .5);
+  s = Math.min(.95, Math.sqrt(polyArea(P) / (n * .866)) * 1.16); P = outline(B, -.05 - s * .46);
+  const pts = init.map(q => [q[0], q[1]]);
+  if (n === 1){ pts[0] = [0, B.shape === 'heart' ? B.d * .06 : 0]; return { pts, s: Math.min(s, .8) }; }
+  for (let it = 0; it < 220; it++){
+    const k = it < 150 ? .5 : .25;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++){
+      const a = pts[i], b = pts[j]; let dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy);
+      if (d < 1e-4){ dx = .01 * (i - j); dy = .01; d = Math.hypot(dx, dy); }
+      if (d < s){ const m = (s - d) / d * k * .5; a[0] -= dx * m; a[1] -= dy * m; b[0] += dx * m; b[1] += dy * m; }
+    }
+    pts.forEach(p => clampIn(P, p));
+  }
+  let md = 1e9; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) md = Math.min(md, Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]));
+  pts.sort((p, q) => q[1] - p[1]);
+  return { pts, s: Math.max(.2, Math.min(s, md * 1.04)) };
+}
+
 export function arrange(B, n){
   if (!n) return { pts: [], s: .6 };
   const inPts = outline(B, -.12), hex = B.shape !== 'rect';
   const cx = 0, cy = B.shape === 'heart' ? B.d * .06 : 0;
-  for (let s = .78; s > .08; s *= .965){
+  for (let s = .9; s > .08; s *= .975){
     const c = [], r = s * .3, dy = hex ? s * .866 : s;
     for (let y = -B.d; y <= B.d; y += dy){
       const row = Math.round(y / dy), ox = hex && row % 2 ? s / 2 : 0;
@@ -152,8 +195,8 @@ export function arrange(B, n){
     }
     if (c.length >= n){
       c.sort((p, q) => Math.hypot(p[0] - cx, p[1] - cy) - Math.hypot(q[0] - cx, q[1] - cy));
-      const sel = c.slice(0, n).sort((p, q) => q[1] - p[1]);          // back to front
-      return { pts: sel, s };
+      const sel = c.slice(0, n);
+      return relax(B, sel, n);
     }
   }
   return { pts: [], s: .1 };
@@ -178,9 +221,9 @@ export function createViewer(canvas, opts = {}){
     t = texCache[url] = new THREE.Texture(); t.userData = { ok: false, cbs: [cb] }; t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter;
     const im = new Image(); im.decoding = 'async'; im.onload = () => { t.image = im; t.needsUpdate = true; t.userData.ok = true; t.userData.cbs.forEach(f => f(t)); t.userData.cbs = []; dirty = 2; }; im.src = url; return t; };
   const tex = (url) => texCache[url] || (texCache[url] = loader.load(url, () => { dirty = 2; }, undefined, () => {}), texCache[url].colorSpace = THREE.SRGBColorSpace, texCache[url].anisotropy = 4, texCache[url]);
-  const PLANE = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0); let SEQ = 0; const _v = new THREE.Vector3();
+  const PLANE = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), FLAT = PLANE; let SEQ = 0; const _v = new THREE.Vector3();
   let box = null, boxId = null, berries = [], lidOpen = 1, lidT = 1, rotY = -.35, rotV = 0, tiltX = 0, drag = null, dirty = 2, items = [], lastInput = -9, running = false, tPrev = 0, Tm = 0, swap = 1;
-  const PITCH = .5;                                   // ~29° looking down: inside of the box visible, berries still read as side views
+  const PITCH = 1.12;                                  // ~59° looking down, like a photo of an open gift box
   function fit(){
     const w = canvas.clientWidth || 300, h = canvas.clientHeight || 300; renderer.setSize(w, h, false); cam.aspect = w / h;
     const B = box ? box.B : BOXES.pinkheart; let pts = [];
@@ -194,7 +237,7 @@ export function createViewer(canvas, opts = {}){
       const all = []; for (let a = 0; a < 16; a++) all.push(a / 16 * Math.PI * 2);
       const rad = Math.hypot(Math.max(-bb.min.x, bb.max.x), Math.max(-bb.min.z, bb.max.z)) * .93;     // corners of square boxes swing a bit outside the frame — fine
       all.forEach(an => [bb.min.y, bb.max.y + .2].forEach(y => pts.push(new THREE.Vector3(Math.cos(an) * rad, y, Math.sin(an) * rad))));
-      add(lb, [0], 0);
+      lb.max.y = lb.min.y + (lb.max.y - lb.min.y) * .3; add(lb, [0], 0);          // the leaning lid may run off the top edge: the berries get the frame
     } else pts = [new THREE.Vector3(-1.5, 0, -1.5), new THREE.Vector3(1.5, 1.5, 1.5)];
     let ymin = 1e9, ymax = -1e9; pts.forEach(p => { ymin = Math.min(ymin, p.y); ymax = Math.max(ymax, p.y); });
     const cy = ymin + (ymax - ymin) * .38, tgt = new THREE.Vector3(0, cy, 0);
@@ -212,32 +255,55 @@ export function createViewer(canvas, opts = {}){
     if (box){ const old = box.group; root.remove(old); disposeObj(old); }
     box = buildBox(BOXES[id]); root.add(box.group); swap = 0; fit(); layoutBerries(false); applyLid(); dirty = 2;
   }
+  function rnd(k){ const x = Math.sin(k * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+  function leafDir(B, x, y, k){                     // leaf tops point up/outward, tips towards the centre/bottom (like the reference photo)
+    let ax = 0, ay = B.shape === 'heart' ? -B.d * .55 : (B.shape === 'rect' ? -B.d * 1.6 : 0);
+    let dx = x - ax, dy = y - ay; if (Math.hypot(dx, dy) < .15){ dx = 0; dy = 1; }
+    return Math.atan2(dx, dy) * 1.25 + (rnd(k) - .5) * 1.7;   // angle from "towards the back", clockwise
+  }
   function layoutBerries(dropNew){
     if (!box) return;
     const B = box.B, list = []; items.forEach(it => { for (let k = 0; k < it.qty; k++) list.push(it); });
-    const { pts, s } = arrange(B, list.length), floorY = B.tissue ? .1 : .03;
+    const { pts, s } = arrange(B, list.length), floorY = B.tissueC ? .07 : .03;
     const keep = {};
     berries.forEach(b => { (keep[b.userData.key] = keep[b.userData.key] || []).push(b); });
     const next = [];
     list.forEach((it, i) => {
-      const key = it.id; let sp = keep[key] && keep[key].shift();
-      const isNew = !sp;
-      if (!sp){
-        const m = impMat(); sp = new THREE.Mesh(PLANE, m); sp.userData.key = key; sp.userData.yaw = (SEQ++ * 2.39996) % (Math.PI * 2);
-        sp.userData.bx = it.bx; sp.userData.ready = false;
+      const key = it.id; let g = keep[key] && keep[key].shift();
+      const isNew = !g;
+      if (!g){
+        g = new THREE.Group(); g.userData.key = key; g.userData.seed = SEQ++;
+        const cup = new THREE.Mesh(cupGeo(), CUPM); cup.castShadow = true; cup.receiveShadow = true; g.add(cup);
+        const cb = new THREE.Mesh(CUPB, CUPM); cb.position.y = .004; cup.add(cb); g.userData.cup = cup;
+        const sh = new THREE.Mesh(FLAT, new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false, opacity: .9 })); g.add(sh); g.userData.sh = sh;
+        const m = impMat(); m.depthWrite = false; const dec = new THREE.Mesh(FLAT, m); g.add(dec); g.userData.dec = dec; dec.userData.ready = false;
+        const fi = Math.floor(rnd(g.userData.seed + 7) * 56);
         const pt = tex(it.poster); pt.flipY = false; m.uniforms.map.value = pt; m.uniforms.uS.value.set(1, 1);
-        if (it.bx){ const bx = it.bx; sheetTex(it.bx.f, (t) => { if (!sp.parent) return; m.uniforms.map.value = t; m.uniforms.uS.value.set(1 / bx.cols, 1 / bx.rows); sp.userData.ready = true; }); }
-        const sh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sp.userData.sh = sh; root.add(sh);
-        root.add(sp);
+        if (it.bx){ const bx = it.bx, f = fi % bx.n; sheetTex(it.bx.f, (t) => { if (!g.parent) return; m.uniforms.map.value = t; m.uniforms.uS.value.set(1 / bx.cols, 1 / bx.rows); const c = [(f % bx.cols) / bx.cols, Math.floor(f / bx.cols) / bx.rows]; m.uniforms.uA.value.set(c[0], c[1]); m.uniforms.uB.value.set(c[0], c[1]); m.uniforms.uT.value = 0; dec.userData.ready = true; dirty = 2; }); }
+        root.add(g);
       }
-      const [x, y] = pts[i] || [0, 0], hgt = B.win ? Math.min(s * 1.62, (B.h - floorY) * .97) : s * 1.62, wid = hgt * (it.bx ? it.bx.cw / it.bx.ch : (it.aspect || .733));
-      sp.scale.set(wid, hgt, 1);
-      sp.userData.to = new THREE.Vector3(x, floorY, -y);
-      if (isNew){ sp.position.set(x, dropNew ? B.h + 2.2 + i * .02 : floorY, -y); sp.userData.vy = 0; sp.userData.drop = dropNew; }
-      const sh = sp.userData.sh; sh.scale.set(wid * 1.15, wid * .62, 1); sh.position.set(x, floorY + .004, -y);
-      next.push(sp);
+      let [x, y] = pts[i] || [0, 0]; const asp = it.bx ? it.bx.cw / it.bx.ch : (it.aspect || .733);
+      const L = s * 1.5, W = L * asp, th = leafDir(B, x, y, g.userData.seed);
+      { // keep both ends of the lying berry (leaves and tip) inside the walls: nudge it towards the middle
+        const lim = outline(B, -.07), ux = Math.sin(th), uy = Math.cos(th), cy0 = B.shape === 'heart' ? B.d * .06 : 0;
+        for (let k = 0; k < 14; k++){
+          const ok = inside(lim, x + ux * L * .5, y + uy * L * .5) && inside(lim, x - ux * L * .32, y - uy * L * .32) && inside(lim, x + uy * W * .42, y - ux * W * .42) && inside(lim, x - uy * W * .42, y + ux * W * .42);
+          if (ok) break; x += (0 - x) * .07; y += (cy0 - y) * .07;
+        }
+      }
+      const cr = s * .51, ch = s * .2;
+      const cup = g.userData.cup; cup.scale.set(cr, ch, cr * (.92 + rnd(g.userData.seed + 3) * .1));
+      const dec = g.userData.dec, sh = g.userData.sh, lift = ch * .72 + .015;
+      // the decal's "up" (leaves) points along th; the berry centre sits a bit towards the leaves so the tip rests in the cup
+      g.rotation.y = -th; dec.scale.set(W, 1, L); dec.position.set(0, lift + .02, -L * .1); dec.renderOrder = 10;
+      sh.scale.set(W * 1.08, 1, L * .98); sh.position.set(.02, lift + .006, -L * .1 + .03); sh.renderOrder = 9;
+      g.userData.to = new THREE.Vector3(x, floorY, -y);
+      if (isNew){ g.position.set(x, dropNew ? B.h + 2.2 + i * .02 : floorY, -y); g.userData.vy = 0; g.userData.drop = dropNew; }
+      next.push(g);
     });
-    Object.values(keep).flat().forEach(b => { root.remove(b); root.remove(b.userData.sh); b.material.dispose(); b.userData.sh.material.dispose(); });
+    Object.values(keep).flat().forEach(b => { root.remove(b); b.userData.dec.material.dispose(); b.userData.sh.material.dispose(); });
+    // back-to-front draw order so overlapping berries stack naturally
+    next.slice().sort((a, b) => a.userData.to.z - b.userData.to.z).forEach((g, k) => { g.userData.dec.renderOrder = 20 + k * 2; g.userData.sh.renderOrder = 19 + k * 2; });
     berries = next; dirty = 2;
   }
   function setItems(list, dropNew = true){ items = list.filter(x => x.qty > 0); layoutBerries(dropNew); }
@@ -255,18 +321,7 @@ export function createViewer(canvas, opts = {}){
     }
     dirty = 2;
   }
-  function updImpostors(){
-    root.updateMatrixWorld(true);
-    berries.forEach(b => {
-      b.getWorldPosition(_v); const dx = cam.position.x - _v.x, dz = cam.position.z - _v.z, face = Math.atan2(dx, dz);
-      b.rotation.y = face - rotY;                       // yaw-only billboard: never tilts with camera pitch
-      const u = b.material.uniforms; if (!b.userData.ready) return;
-      const bx = b.userData.bx, N = bx.n, th = rotY + b.userData.yaw - face;
-      let f = (bx.zero - th / (Math.PI * 2) * N) % N; if (f < 0) f += N;
-      const i = Math.floor(f), j = (i + 1) % N, t = f - i;
-      u.uA.value.set((i % bx.cols) / bx.cols, Math.floor(i / bx.cols) / bx.rows); u.uB.value.set((j % bx.cols) / bx.cols, Math.floor(j / bx.cols) / bx.rows); u.uT.value = t;
-    });
-  }
+  function updImpostors(){}
   function toggleLid(open){ lidOpen = open === undefined ? (lidOpen ? 0 : 1) : (open ? 1 : 0); lastInput = Tm; start(); return lidOpen; }
   // drag to rotate
   canvas.style.touchAction = 'pan-y';
@@ -281,7 +336,7 @@ export function createViewer(canvas, opts = {}){
     if (!drag){ rotY += rotV * dt; rotV *= Math.exp(-3 * dt); if (Tm - lastInput > 2.5){ rotY += dt * .22; } tiltX *= Math.exp(-2 * dt); }
     root.rotation.y = rotY; root.rotation.x = tiltX;
     if (Math.abs(lidT - lidOpen) > .001){ lidT += Math.sign(lidOpen - lidT) * Math.min(Math.abs(lidOpen - lidT), rdt * 1.4); } applyLid();
-    const showB = box && (box.B.win || lidT > .32); berries.forEach(b => { b.visible = showB; b.userData.sh.visible = showB; });
+    const showB = box && (box.B.win || lidT > .32); berries.forEach(b => { b.visible = showB; });
     swap = Math.min(1, swap + dt * 2.5); const sc = .9 + .1 * (1 - Math.pow(1 - swap, 3)); root.scale.setScalar(sc);
     berries.forEach(b => { const to = b.userData.to; if (!to) return;
       if (b.userData.drop && b.position.y > to.y + .001){ b.userData.vy -= 14 * dt; b.position.y += b.userData.vy * dt; if (b.position.y <= to.y){ b.position.y = to.y; b.userData.vy = -b.userData.vy * .28; if (Math.abs(b.userData.vy) < .4){ b.userData.vy = 0; b.userData.drop = false; } } }
@@ -293,5 +348,5 @@ export function createViewer(canvas, opts = {}){
   function stop(){ running = false; }
   fit();
   return { setBox, setItems, toggleLid, start, stop, get lidOpen(){ return !!lidOpen; }, get boxId(){ return boxId; }, renderer, scene, cam, _state: () => ({ box: boxId, berries: berries.length, lid: lidT, rotY }) ,
-    pose(r, lid){ rotY = r; rotV = 0; tiltX = 0; root.rotation.set(0, r, 0); if (lid !== undefined){ lidOpen = lidT = lid; applyLid(); } const showB = box && (box.B.win || lidT > .32); berries.forEach(b => { b.visible = showB; b.userData.sh.visible = showB; if (b.userData.to){ b.position.copy(b.userData.to); b.userData.drop = false; } }); lastInput = Tm + 1e6; updImpostors(); renderer.render(scene, cam); }, ready: () => berries.every(b => b.userData.ready), _frames: () => berries.map(b => b.userData.ready ? b.material.uniforms.uA.value.toArray().map(v => v.toFixed(3)).join(',') : 'poster') };
+    pose(r, lid){ rotY = r; rotV = 0; tiltX = 0; root.rotation.set(0, r, 0); if (lid !== undefined){ lidOpen = lidT = lid; applyLid(); } const showB = box && (box.B.win || lidT > .32); berries.forEach(b => { b.visible = showB; if (b.userData.to){ b.position.copy(b.userData.to); b.userData.drop = false; } }); lastInput = Tm + 1e6; updImpostors(); renderer.render(scene, cam); }, ready: () => berries.every(b => b.userData.dec.userData.ready), _layout: () => berries.map(b => ({ x: +b.userData.to.x.toFixed(2), z: +b.userData.to.z.toFixed(2), rot: +b.rotation.y.toFixed(2), cup: !!b.userData.cup })) };
 }
