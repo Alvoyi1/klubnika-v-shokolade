@@ -1,13 +1,15 @@
 // Procedural 3D gift boxes for the «Собери набор» builder. Loaded lazily (only when the cart opens).
 import * as THREE from './three.module.min.js';
 import { RoomEnvironment } from './RoomEnvironment.js';
+import { loadBerry, makeBerry } from './berry3d.js';
+const MESH = (id) => new URL('../berries/' + id + '.glb', import.meta.url).href;
 
 export const BOXES = {
   window:     { name: 'Белая с окошком',  shape: 'rect',    w: 2.5, d: 2.5, h: .6, tissueC: '#f4b3c9', lidH: .1,  out: '#f6f5f2', inn: '#fbfaf7', lidC: '#f7f6f3', lid: 'hinge', win: true },
   whitebox:   { name: 'Белая классика',   shape: 'rect',    w: 2.5, d: 2.5, h: .42, tissueC: '#f4b3c9', lidH: .42, out: '#f8f7f4', inn: '#fdfcfa', lidC: '#f9f8f5', lid: 'lift' },
-  round:      { name: 'Круглая шляпная',  shape: 'circle',  w: 2.5, d: 2.5, h: .8, tissueC: '#f4b3c9', lidH: .3,  out: '#e8dccb', inn: '#efe5d7', lidC: '#eadfcf', lid: 'lift' },
-  oval:       { name: 'Розовая овальная', shape: 'ellipse', w: 3.0, d: 2.0, h: .72, tissueC: '#ffffff', lidH: .3,  out: '#f3a7b9', inn: '#f7c3cf', lidC: '#f2a3b6', lid: 'lift', ribbon: true, pattern: true },
-  pinkheart:  { name: 'Розовое сердце',   shape: 'heart',   w: 2.8, d: 2.5, h: .62, tissueC: '#ffffff', lidH: .3,  out: '#ec5f97', inn: '#f39abb', lidC: '#ee6a9f', lid: 'lift' },
+  round:      { name: 'Круглая шляпная',  shape: 'circle',  w: 2.5, d: 2.5, h: .8, tissueC: '#8d6450', tissueRise: 1.22, pearls: true, lidH: .3,  out: '#e8dccb', inn: '#efe5d7', lidC: '#eadfcf', lid: 'lift' },
+  oval:       { name: 'Розовая овальная', shape: 'ellipse', w: 3.0, d: 2.0, h: .72, tissueC: '#f7d3de', tissueRise: 1.05, lidH: .3,  out: '#f3a7b9', inn: '#f7c3cf', lidC: '#f2a3b6', lid: 'lift', ribbon: true, pattern: true },
+  pinkheart:  { name: 'Розовое сердце',   shape: 'heart',   w: 2.8, d: 2.5, h: .62, tissueC: '#f9d7e3', lidH: .3,  out: '#ec5f97', inn: '#f39abb', lidC: '#ee6a9f', lid: 'lift' },
   whiteheart: { name: 'Белое сердце',     shape: 'heart',   w: 2.8, d: 2.5, h: .62, tissueC: '#f4b3c9', lidH: .3,  out: '#f7f6f4', inn: '#fbfbfa', lidC: '#f8f7f5', lid: 'lift', tissue: true }
 };
 
@@ -130,7 +132,7 @@ function tissue(B, inner){
   // crumpled tissue paper: a radial sheet (smooth edge along the walls) with soft folds rising up the walls
   const edge = outline(B, -.045, 128), NA = edge.length, NR = 22, cx = 0, cy = B.shape === 'heart' ? B.d * .04 : 0, pos = [], idx = [];
   for (let r = 0; r <= NR; r++){
-    const k = r / NR, e = Math.max(0, (k - .86) / .14), rise = (e * e * (3 - 2 * e)) * B.h * .9;
+    const k = r / NR, e = Math.max(0, (k - .86) / .14), rise = (e * e * (3 - 2 * e)) * B.h * .9 * (B.tissueRise || 1);
     for (let i = 0; i < NA; i++){
       const [ex, ey] = edge[i], an = i / NA * Math.PI * 2;
       const x = cx + (ex - cx) * k, y = cy + (ey - cy) * k;
@@ -250,8 +252,10 @@ export function createViewer(canvas, opts = {}){
     cam.position.set(0, cy + hi * Math.sin(PITCH), hi * Math.cos(PITCH)); cam.lookAt(tgt); cam.updateProjectionMatrix(); dirty = 2;
   }
   function disposeObj(o){ o.traverse(m => { if (m.geometry) m.geometry.dispose(); const mm = Array.isArray(m.material) ? m.material : (m.material ? [m.material] : []); mm.forEach(x => { if (x.map && !Object.values(texCache).includes(x.map) && x.map !== blob) x.map.dispose(); x.dispose(); }); }); }
-  function setBox(id){
-    if (id === boxId) return; boxId = id;
+  function setBox(id, c){
+    c = c || cap; if (id === boxId && c === cap) return; const changed = id !== boxId; boxId = id; cap = c;
+    if (!changed){ slotG.forEach(g => root.remove(g)); slotG = []; layoutBerries(false); return; }
+    slotG.forEach(g => root.remove(g)); slotG = []; if (pearlsM){ root.remove(pearlsM); pearlsM = null; }
     if (box){ const old = box.group; root.remove(old); disposeObj(old); }
     box = buildBox(BOXES[id]); root.add(box.group); swap = 0; fit(); layoutBerries(false); applyLid(); dirty = 2;
   }
@@ -261,50 +265,97 @@ export function createViewer(canvas, opts = {}){
     let dx = x - ax, dy = y - ay; if (Math.hypot(dx, dy) < .15){ dx = 0; dy = 1; }
     return Math.atan2(dx, dy) * 1.25 + (rnd(k) - .5) * 1.7;   // angle from "towards the back", clockwise
   }
+  /* ---------- fixed places per box ----------
+     slot: x, y (shape space, y = back), th (where the leaves point, clockwise from the back), a (90° = lying, 0 = upright),
+     roll (spin about the berry's own axis; small, so the decorated side stays on top), L (berry length incl. leaves), cr (cup radius) */
+  function makeSlots(B, cap){
+    const S = [];
+    if (B.shape === 'rect'){                          // strict grid, every row the same way: tips forward, leaves to the back
+      const n = Math.ceil(Math.sqrt(cap)), inner = B.w - .2, sp = inner / n;
+      for (let r = 0; r < n; r++) for (let c = 0; c < n && S.length < cap; c++){
+        const k = S.length; S.push({ x: -inner / 2 + sp * (c + .5), y: inner / 2 - sp * (r + .5) + sp * .12, th: (rnd(k + 11) - .5) * .14, a: 1.2 + rnd(k + 5) * .12, roll: (rnd(k + 2) - .5) * .4, L: sp * 1.3, cr: sp * .44 });
+      }
+    } else if (B.shape === 'circle'){                 // concentric rings, tilted outwards, decorated faces up
+      const n1 = cap > 7 ? Math.round((cap - 1) * .36) : cap - 1, n2 = cap - 1 - n1, R = B.w / 2 - .1;
+      const sp = Math.min(2 * Math.PI * R * .72 / Math.max(n2, 1), 2 * Math.PI * R * .36 / Math.max(n1, 1));
+      S.push({ x: 0, y: 0, th: 0, a: .45, roll: 0, L: sp * 1.42, cr: sp * .46 });
+      for (let i = 0; i < n1; i++){ const t = i / n1 * Math.PI * 2 + .3, r = R * .38; S.push({ x: Math.sin(t) * r, y: Math.cos(t) * r, th: t, a: .95 + rnd(i + 40) * .2, roll: (rnd(i + 3) - .5) * .5, L: sp * 1.42, cr: sp * .46 }); }
+      for (let i = 0; i < n2; i++){ const t = i / n2 * Math.PI * 2, r = R * .76; S.push({ x: Math.sin(t) * r, y: Math.cos(t) * r, th: t + (rnd(i + 70) - .5) * .3, a: .9 + rnd(i + 50) * .3, roll: (rnd(i + 9) - .5) * .5, L: sp * 1.42, cr: sp * .46 }); }
+    } else {
+      const { pts, s: sp } = arrange(B, cap);
+      pts.forEach(([x, y], k) => {
+        if (B.shape === 'heart') S.push({ x, y, th: leafDir(B, x, y, k * 7 + 1), a: 1.42 + rnd(k + 8) * .1, roll: (rnd(k + 4) - .5) * .5, L: sp * 1.3, cr: sp * .46 });
+        else S.push({ x, y, th: rnd(k * 3 + 1) * Math.PI * 2, a: .85 + rnd(k + 21) * .65, roll: (rnd(k + 6) - .5) * .7, L: sp * 1.27, cr: sp * .44 });   // oval: all directions, some half-upright
+      });
+    }
+    // keep both ends of every berry inside the walls
+    const lim = outline(B, -.1);
+    S.forEach(q => {
+      const reach = q.L * (.2 + .36 * Math.sin(q.a)), ux = Math.sin(q.th), uy = Math.cos(q.th);
+      for (let k = 0; k < 16; k++){
+        if (inside(lim, q.x + ux * reach, q.y + uy * reach) && inside(lim, q.x - ux * reach * .7, q.y - uy * reach * .7) && inside(lim, q.x + uy * q.cr, q.y - ux * q.cr) && inside(lim, q.x - uy * q.cr, q.y + ux * q.cr)) break;
+        q.x *= .94; q.y = q.y * .94 + (B.shape === 'heart' ? B.d * .06 : 0) * .06;
+      }
+    });
+    return S;
+  }
+  const ringTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 10, 64, 64, 62);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.55, 'rgba(255,170,205,.0)'); g.addColorStop(.78, 'rgba(255,120,175,.95)'); g.addColorStop(1, 'rgba(255,120,175,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const RINGM = new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, depthWrite: false, opacity: .8, toneMapped: false });
+  const meshes = {};                                   // flavour -> Promise<berry> (shared geometry + material)
+  function getMesh(id){ return meshes[id] || (meshes[id] = loadBerry(MESH(id)).catch(e => { console.warn('berry mesh', id, e); return null; })); }
+  let slots = [], slotG = [], pearlsM = null, cap = 12;
+  function buildSlots(){
+    slotG.forEach(g => root.remove(g)); slotG = []; if (pearlsM){ root.remove(pearlsM); pearlsM = null; }
+    if (!box) return; const B = box.B, floorY = B.tissueC ? .07 : .03;
+    slots = makeSlots(B, cap);
+    slots.forEach((q, i) => {
+      const g = new THREE.Group(); g.position.set(q.x, floorY, -q.y); g.rotation.y = -q.th; g.userData.slot = i;
+      const ch = q.cr * .42, cup = new THREE.Mesh(cupGeo(), CUPM); cup.scale.set(q.cr, ch, q.cr * .96); cup.castShadow = false; cup.receiveShadow = true;
+      // the cup sits under the body (a bit towards the tip) of the lying berry
+      cup.position.z = q.L * .1 * Math.sin(q.a); g.add(cup); const cb = new THREE.Mesh(CUPB, CUPM); cb.position.y = .004; cup.add(cb);
+      const ring = new THREE.Mesh(PLANE, RINGM.clone()); ring.scale.set(q.cr * 1.8, 1, q.cr * 1.8); ring.position.set(0, ch + .012, cup.position.z); ring.renderOrder = 5; g.add(ring);
+      g.userData.cup = cup; g.userData.ring = ring; g.userData.ch = ch; g.userData.want = null; g.userData.ready = true; root.add(g); slotG.push(g);
+    });
+    if (B.pearls){                                     // small pink sugar pearls between the berries (round box reference)
+      const N = 46, geo = new THREE.SphereGeometry(.034, 14, 10), m = new THREE.MeshPhysicalMaterial({ color: '#f07aa5', roughness: .25, clearcoat: 1, clearcoatRoughness: .1, envMapIntensity: 1 });
+      const im = new THREE.InstancedMesh(geo, m, N), M4 = new THREE.Matrix4(), R = B.w / 2 - .14; let k = 0, tries = 0;
+      while (k < N && tries++ < 4000){
+        const t = rnd(tries * 1.7) * Math.PI * 2, r = Math.sqrt(rnd(tries * 2.3 + 1)) * R, x = Math.sin(t) * r, y = Math.cos(t) * r;
+        if (slots.some(q => Math.hypot(q.x - x, q.y - y) < q.cr * .95)) continue;
+        const sc = .8 + rnd(tries) * .5; M4.makeScale(sc, sc, sc).setPosition(x, floorY + .05 + (r / R) * .06, -y); im.setMatrixAt(k++, M4);
+      }
+      im.count = k; im.castShadow = true; root.add(im); pearlsM = im;
+    }
+  }
+  function placeBerry(g, b, q, drop){                 // orient a 3D berry in its slot: decorated face up, leaves along th, resting in the cup
+    const o = makeBerry(b), H = b.geo.boundingBox.max.y - b.geo.boundingBox.min.y, sc = q.L / H;
+    o.scale.setScalar(sc);
+    o.quaternion.setFromEuler(new THREE.Euler(-q.a, 0, 0, 'XYZ')).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), q.roll));
+    o.updateMatrix(); let mn = 1e9; const pa = b.geo.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < pa.count; i += 3){ v.fromBufferAttribute(pa, i).applyMatrix4(o.matrix); mn = Math.min(mn, v.y); }
+    o.userData.rest = -mn + .012; o.position.set(0, o.userData.rest + (drop ? 2.4 : 0), 0); o.userData.vy = 0; o.userData.drop = !!drop;
+    g.add(o); g.userData.berry = o; return o;
+  }
   function layoutBerries(dropNew){
     if (!box) return;
-    const B = box.B, list = []; items.forEach(it => { for (let k = 0; k < it.qty; k++) list.push(it); });
-    const { pts, s } = arrange(B, list.length), floorY = B.tissueC ? .07 : .03;
-    const keep = {};
-    berries.forEach(b => { (keep[b.userData.key] = keep[b.userData.key] || []).push(b); });
-    const next = [];
-    list.forEach((it, i) => {
-      const key = it.id; let g = keep[key] && keep[key].shift();
-      const isNew = !g;
-      if (!g){
-        g = new THREE.Group(); g.userData.key = key; g.userData.seed = SEQ++;
-        const cup = new THREE.Mesh(cupGeo(), CUPM); cup.castShadow = true; cup.receiveShadow = true; g.add(cup);
-        const cb = new THREE.Mesh(CUPB, CUPM); cb.position.y = .004; cup.add(cb); g.userData.cup = cup;
-        const sh = new THREE.Mesh(FLAT, new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false, opacity: .9 })); g.add(sh); g.userData.sh = sh;
-        const m = impMat(); m.depthWrite = false; const dec = new THREE.Mesh(FLAT, m); g.add(dec); g.userData.dec = dec; dec.userData.ready = false;
-        const fi = Math.floor(rnd(g.userData.seed + 7) * 56);
-        const pt = tex(it.poster); pt.flipY = false; m.uniforms.map.value = pt; m.uniforms.uS.value.set(1, 1);
-        if (it.bx){ const bx = it.bx, f = fi % bx.n; sheetTex(it.bx.f, (t) => { if (!g.parent) return; m.uniforms.map.value = t; m.uniforms.uS.value.set(1 / bx.cols, 1 / bx.rows); const c = [(f % bx.cols) / bx.cols, Math.floor(f / bx.cols) / bx.rows]; m.uniforms.uA.value.set(c[0], c[1]); m.uniforms.uB.value.set(c[0], c[1]); m.uniforms.uT.value = 0; dec.userData.ready = true; dirty = 2; }); }
-        root.add(g);
-      }
-      let [x, y] = pts[i] || [0, 0]; const asp = it.bx ? it.bx.cw / it.bx.ch : (it.aspect || .733);
-      const L = s * 1.5, W = L * asp, th = leafDir(B, x, y, g.userData.seed);
-      { // keep both ends of the lying berry (leaves and tip) inside the walls: nudge it towards the middle
-        const lim = outline(B, -.07), ux = Math.sin(th), uy = Math.cos(th), cy0 = B.shape === 'heart' ? B.d * .06 : 0;
-        for (let k = 0; k < 14; k++){
-          const ok = inside(lim, x + ux * L * .5, y + uy * L * .5) && inside(lim, x - ux * L * .32, y - uy * L * .32) && inside(lim, x + uy * W * .42, y - ux * W * .42) && inside(lim, x - uy * W * .42, y + ux * W * .42);
-          if (ok) break; x += (0 - x) * .07; y += (cy0 - y) * .07;
-        }
-      }
-      const cr = s * .51, ch = s * .2;
-      const cup = g.userData.cup; cup.scale.set(cr, ch, cr * (.92 + rnd(g.userData.seed + 3) * .1));
-      const dec = g.userData.dec, sh = g.userData.sh, lift = ch * .72 + .015;
-      // the decal's "up" (leaves) points along th; the berry centre sits a bit towards the leaves so the tip rests in the cup
-      g.rotation.y = -th; dec.scale.set(W, 1, L); dec.position.set(0, lift + .02, -L * .1); dec.renderOrder = 10;
-      sh.scale.set(W * 1.08, 1, L * .98); sh.position.set(.02, lift + .006, -L * .1 + .03); sh.renderOrder = 9;
-      g.userData.to = new THREE.Vector3(x, floorY, -y);
-      if (isNew){ g.position.set(x, dropNew ? B.h + 2.2 + i * .02 : floorY, -y); g.userData.vy = 0; g.userData.drop = dropNew; }
-      next.push(g);
+    if (slotG.length !== cap || !slots.length) buildSlots();
+    const list = []; items.forEach(it => { for (let k = 0; k < it.qty; k++) list.push(it.id); });
+    slotG.forEach((g, i) => {
+      const want = list[i] || null, have = g.userData.want || null;
+      if (want === have) return;
+      if (g.userData.berry){ g.remove(g.userData.berry); g.userData.berry = null; }
+      g.userData.want = want; g.userData.ready = !want;
+      if (!want) return;
+      const tok = g.userData.tok = (g.userData.tok || 0) + 1, drop = dropNew && have === null;
+      getMesh(want).then(b => {
+        if (g.userData.tok !== tok || !g.parent) return;
+        if (b) placeBerry(g, b, slots[i], drop);
+        g.userData.ready = true; dirty = 2;
+      });
     });
-    Object.values(keep).flat().forEach(b => { root.remove(b); b.userData.dec.material.dispose(); b.userData.sh.material.dispose(); });
-    // back-to-front draw order so overlapping berries stack naturally
-    next.slice().sort((a, b) => a.userData.to.z - b.userData.to.z).forEach((g, k) => { g.userData.dec.renderOrder = 20 + k * 2; g.userData.sh.renderOrder = 19 + k * 2; });
-    berries = next; dirty = 2;
+    dirty = 2;
   }
   function setItems(list, dropNew = true){ items = list.filter(x => x.qty > 0); layoutBerries(dropNew); }
   function applyLid(){
@@ -326,27 +377,33 @@ export function createViewer(canvas, opts = {}){
   // drag to rotate
   canvas.style.touchAction = 'pan-y';
   canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, r: rotY, t: tiltX, id: e.pointerId }; lastInput = Tm; canvas.classList.add('grabbing'); start(); });
-  addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; const nr = drag.r + dx * .011; rotV = (nr - rotY) * 30; rotY = nr; tiltX = Math.max(-.05, Math.min(.07, drag.t + dy * .0015)); lastInput = Tm; dirty = 2; }, { passive: true });
+  addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; const nr = drag.r + dx * .011; rotV = (nr - rotY) * 30; rotY = nr; tiltX = Math.max(-.42, Math.min(.36, drag.t + dy * .006)); lastInput = Tm; dirty = 2; }, { passive: true });
   const end = e => { if (drag && (!e || e.pointerId === drag.id)){ drag = null; canvas.classList.remove('grabbing'); } };
   addEventListener('pointerup', end); addEventListener('pointercancel', end);
   const ro = new ResizeObserver(fit); ro.observe(canvas);
   function frame(now){
     if (!running) return; requestAnimationFrame(frame);
     const rdt = Math.min(.25, (now - (tPrev || now)) / 1000), dt = Math.min(.05, rdt); tPrev = now; Tm += dt;
-    if (!drag){ rotY += rotV * dt; rotV *= Math.exp(-3 * dt); if (Tm - lastInput > 2.5){ rotY += dt * .22; } tiltX *= Math.exp(-2 * dt); }
+    if (!drag){ rotY += rotV * dt; rotV *= Math.exp(-3 * dt); if (Tm - lastInput > 2.5){ rotY += dt * .22; } if (Tm - lastInput > 2.5) tiltX *= Math.exp(-1.2 * dt); }
     root.rotation.y = rotY; root.rotation.x = tiltX;
     if (Math.abs(lidT - lidOpen) > .001){ lidT += Math.sign(lidOpen - lidT) * Math.min(Math.abs(lidOpen - lidT), rdt * 1.4); } applyLid();
-    const showB = box && (box.B.win || lidT > .32); berries.forEach(b => { b.visible = showB; });
+    const showB = box && (box.B.win || lidT > .32); slotG.forEach(g => { g.visible = showB; });
     swap = Math.min(1, swap + dt * 2.5); const sc = .9 + .1 * (1 - Math.pow(1 - swap, 3)); root.scale.setScalar(sc);
-    berries.forEach(b => { const to = b.userData.to; if (!to) return;
-      if (b.userData.drop && b.position.y > to.y + .001){ b.userData.vy -= 14 * dt; b.position.y += b.userData.vy * dt; if (b.position.y <= to.y){ b.position.y = to.y; b.userData.vy = -b.userData.vy * .28; if (Math.abs(b.userData.vy) < .4){ b.userData.vy = 0; b.userData.drop = false; } } }
-      else { b.position.y += (to.y - b.position.y) * Math.min(1, dt * 12); }
-      b.position.x += (to.x - b.position.x) * Math.min(1, dt * 9); b.position.z += (to.z - b.position.z) * Math.min(1, dt * 9); });
+    let moving = false; const pulse = .45 + .35 * Math.sin(Tm * 3.2);
+    slotG.forEach(g => { const o = g.userData.berry, empty = !g.userData.want;
+      g.userData.ring.visible = empty; if (empty){ g.userData.ring.material.opacity = pulse; moving = true; }
+      if (o && o.userData.drop){ moving = true; o.userData.vy -= 14 * dt; o.position.y += o.userData.vy * dt;
+        if (o.position.y <= o.userData.rest){ o.position.y = o.userData.rest; o.userData.vy = -o.userData.vy * .28; if (Math.abs(o.userData.vy) < .4){ o.userData.vy = 0; o.userData.drop = false; } } } });
+    if (moving) dirty = 2;
     updImpostors(); renderer.render(scene, cam);
   }
   function start(){ if (!running){ running = true; tPrev = 0; requestAnimationFrame(frame); } }
   function stop(){ running = false; }
   fit();
-  return { setBox, setItems, toggleLid, start, stop, get lidOpen(){ return !!lidOpen; }, get boxId(){ return boxId; }, renderer, scene, cam, _state: () => ({ box: boxId, berries: berries.length, lid: lidT, rotY }) ,
-    pose(r, lid){ rotY = r; rotV = 0; tiltX = 0; root.rotation.set(0, r, 0); if (lid !== undefined){ lidOpen = lidT = lid; applyLid(); } const showB = box && (box.B.win || lidT > .32); berries.forEach(b => { b.visible = showB; if (b.userData.to){ b.position.copy(b.userData.to); b.userData.drop = false; } }); lastInput = Tm + 1e6; updImpostors(); renderer.render(scene, cam); }, ready: () => berries.every(b => b.userData.dec.userData.ready), _layout: () => berries.map(b => ({ x: +b.userData.to.x.toFixed(2), z: +b.userData.to.z.toFixed(2), rot: +b.rotation.y.toFixed(2), cup: !!b.userData.cup })) };
+  return { setBox, setItems, toggleLid, start, stop, get lidOpen(){ return !!lidOpen; }, get boxId(){ return boxId; }, renderer, scene, cam, _state: () => ({ box: boxId, cap, berries: slotG.filter(g => g.userData.want).length, lid: lidT, rotY, tilt: tiltX }) ,
+    pose(r, lid, tilt){ rotY = r; rotV = 0; tiltX = tilt || 0; root.rotation.set(tiltX, r, 0); if (lid !== undefined){ lidOpen = lidT = lid; applyLid(); } const showB = box && (box.B.win || lidT > .32);
+      slotG.forEach(g => { g.visible = showB; const o = g.userData.berry; if (o){ o.position.y = o.userData.rest; o.userData.drop = false; } g.userData.ring.material.opacity = .7; }); lastInput = Tm + 1e6; root.updateMatrixWorld(true); renderer.render(scene, cam); },
+    ready: () => slotG.length > 0 && slotG.every(g => g.userData.ready),
+    get cap(){ return cap; },
+    _layout: () => slotG.map(g => ({ x: +g.position.x.toFixed(2), z: +g.position.z.toFixed(2), rot: +g.rotation.y.toFixed(2), cup: !!g.userData.cup, filled: !!g.userData.want, mesh: !!g.userData.berry && g.userData.berry.children.length > 0, tris: g.userData.berry ? g.userData.berry.children.reduce((n, m) => n + m.geometry.index.count / 3, 0) : 0, up: g.userData.berry ? +(() => { const q = new THREE.Vector3(0, 0, 1).applyQuaternion(g.userData.berry.getWorldQuaternion(new THREE.Quaternion())); return q.y; })().toFixed(2) : null })) };
 }

@@ -2,6 +2,8 @@
 (function(){
   var KB = window.__KB; if (!KB) return;
   var TG = 'https://t.me/Alvoyil', KEY = 'kvsh-set-v1', SCRIPT_SRC = document.currentScript && document.currentScript.src;
+  // number of places in every box (editable): berries beyond this do not fit
+  var CAP = { pinkheart: 12, whiteheart: 12, oval: 15, round: 15, window: 16, whitebox: 16 };
   var BOXES = [
     { id: 'pinkheart',  name: 'Розовое сердце',   c1: '#ec5f97', c2: '#f39abb', shape: 'heart' },
     { id: 'whiteheart', name: 'Белое сердце',     c1: '#ffffff', c2: '#eef3f7', shape: 'heart' },
@@ -15,6 +17,10 @@
   try { var sv = JSON.parse(localStorage.getItem(KEY) || 'null'); if (sv && sv.items){ for (var k in sv.items) if (byId[k] && sv.items[k] > 0) st.items[k] = Math.min(99, sv.items[k] | 0); if (BOXES.some(function(b){ return b.id === sv.box; })) st.box = sv.box; } } catch (e) {}
   function save(){ try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
   function total(){ var n = 0; for (var k in st.items) n += st.items[k]; return n; }
+  function cap(){ return CAP[st.box] || 12; }
+  function bigger(){ var best = null; BOXES.forEach(function(b){ if (CAP[b.id] > cap() && (!best || CAP[b.id] < CAP[best.id])) best = b; }); return best; }
+  function plural(n, a, b, c){ var m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c; }
+  function fullMsg(){ var bg = bigger(); return 'Коробка заполнена: ' + cap() + ' из ' + cap() + '. ' + (bg ? 'Выберите «' + bg.name + '» (' + CAP[bg.id] + ' мест) или соберите второй набор в Telegram.' : 'Второй набор можно добавить в заказе в Telegram.'); }
   function $(s, r){ return (r || document).querySelector(s); }
   function icon(shape, c1, c2){
     var p = { heart: '<path d="M24 41C12 33 6 25 6 17.5 6 11.6 10.4 8 15.4 8c3.6 0 6.6 1.9 8.6 4.8C26 9.9 29 8 32.6 8 37.6 8 42 11.6 42 17.5 42 25 36 33 24 41Z"/>', oval: '<ellipse cx="24" cy="25" rx="19" ry="13"/>', round: '<circle cx="24" cy="24" r="16"/>', window: '<rect x="7" y="9" width="34" height="30" rx="2.5"/>', rect: '<rect x="7" y="9" width="34" height="30" rx="2.5"/>' }[shape];
@@ -31,29 +37,40 @@
       '<div class="set-body">' +
         '<div class="set-stage"><canvas id="boxCv" aria-label="3D-модель коробки. Тяните, чтобы повернуть"></canvas><div class="set-load" id="boxLd"><i></i>Готовим коробку…</div>' +
           '<div class="set-tools"><button type="button" class="chip" id="lidBtn">Закрыть крышку</button><span class="set-tip">Тяните, чтобы повернуть</span></div>' +
-          '<div class="set-empty" id="setEmpty">Добавьте клубнику — она упадёт в коробку</div></div>' +
+          '<div class="set-empty" id="setEmpty">Добавьте клубнику — она упадёт в свободное место</div><div class="set-fill" id="setFill" aria-live="polite"><b id="fillN"></b><i><s id="fillBar"></s></i><span id="fillT"></span></div></div>' +
         '<div class="set-side">' +
           '<h3>Форма коробки</h3><div class="boxes" id="boxList" role="radiogroup" aria-label="Форма коробки"></div>' +
-          '<h3>Клубника в наборе <b id="setCnt"></b></h3><ul class="set-list" id="setList"></ul>' +
+          '<h3>Клубника в наборе <b id="setCnt"></b></h3><p class="set-warn" id="setWarn" role="alert"></p><ul class="set-list" id="setList"></ul>' +
           '<div class="set-add" id="setAdd"></div>' +
-          '<p class="set-note">Вместимость коробки и цену подтвердим в Telegram.</p>' +
+          '<p class="set-note">Цену и сроки подтвердим в Telegram.</p>' +
           '<div class="set-cta"><a class="btn btn-solid" id="setSend" target="_blank" rel="noopener" href="' + TG + '">Отправить в Telegram</a><button class="btn btn-ghost2" type="button" id="setCopy">Скопировать заказ</button></div>' +
         '</div>' +
       '</div>' +
     '</section>';
   document.body.appendChild(dr);
   var boxList = $('#boxList'), list = $('#setList'), addRow = $('#setAdd');
-  boxList.innerHTML = BOXES.map(function(b){ return '<button type="button" role="radio" class="bx" data-box="' + b.id + '">' + icon(b.shape, b.c1, b.c2) + '<span>' + b.name + '</span></button>'; }).join('');
+  boxList.innerHTML = BOXES.map(function(b){ return '<button type="button" role="radio" class="bx" data-box="' + b.id + '">' + icon(b.shape, b.c1, b.c2) + '<span>' + b.name + '<em>' + CAP[b.id] + ' мест</em></span></button>'; }).join('');
   addRow.innerHTML = '<span>Добавить ещё:</span><div class="set-mini">' + KB.list.map(function(b){ return '<button type="button" class="mini" data-add="' + b.id + '" title="' + b.plain + '" aria-label="Добавить: ' + b.plain + '"><img data-src="' + b.poster + '" alt=""></button>'; }).join('') + '</div>';
   function boxName(){ for (var i = 0; i < BOXES.length; i++) if (BOXES[i].id === st.box) return BOXES[i].name; return ''; }
   function orderText(){
-    var lines = ['Здравствуйте! Хочу собрать набор клубники в шоколаде.', 'Коробка: «' + boxName() + '».'];
+    var lines = ['Здравствуйте! Хочу собрать набор клубники в шоколаде.', 'Коробка: «' + boxName() + '» — ' + cap() + ' мест, заполнено ' + Math.min(total(), cap()) + ' из ' + cap() + '.'];
     KB.list.forEach(function(b){ if (st.items[b.id]) lines.push('— ' + b.plain + ' × ' + st.items[b.id]); });
-    lines.push('Всего ягод: ' + total() + '.', 'Подскажите, пожалуйста, цену и сроки.'); return lines.join('\n');
+    lines.push('Всего ягод: ' + total() + '.');
+    if (total() > cap()) lines.push('Не помещается в коробку: ' + (total() - cap()) + ' — подскажите, как лучше (вторая коробка или побольше).');
+    else if (total() < cap()) lines.push('Свободных мест: ' + (cap() - total()) + '.');
+    lines.push('Подскажите, пожалуйста, цену и сроки.'); return lines.join('\n');
   }
   function render(){
     var n = total(); badge.textContent = n; badge.classList.toggle('on', n > 0); cartBtn.setAttribute('aria-label', 'Набор: ' + n + ' шт.');
-    $('#setCnt').textContent = n ? '· ' + n : '';
+    var c = cap(), over = n > c, left = c - n;
+    $('#setCnt').textContent = '· ' + n + ' из ' + c;
+    $('#fillN').textContent = Math.min(n, c) + ' из ' + c; $('#fillBar').style.width = Math.min(100, n / c * 100) + '%';
+    $('#fillT').textContent = over ? 'Не помещается: ' + (n - c) : left > 0 ? 'Осталось добавить: ' + left : 'Коробка заполнена ✓';
+    var fe = $('#setFill'); fe.classList.toggle('full', n === c); fe.classList.toggle('over', over);
+    var bg = bigger(), w = $('#setWarn');
+    w.textContent = over ? 'В коробке «' + boxName() + '» ' + c + ' ' + plural(c, 'место', 'места', 'мест') + ', а в наборе ' + n + ' ' + plural(n, 'ягода', 'ягоды', 'ягод') + '. Уберите ' + (n - c) + (bg && CAP[bg.id] >= n ? ' или выберите «' + bg.name + '» (' + CAP[bg.id] + ' мест).' : ' или закажите вторую коробку — напишем в Telegram.') : '';
+    w.classList.toggle('on', over);
+    [].forEach.call(dr.querySelectorAll('[data-inc],[data-add]'), function(el){ el.classList.toggle('dis', n >= c); el.setAttribute('aria-disabled', n >= c); });
     $('#setEmpty').classList.toggle('on', !n);
     [].forEach.call(boxList.children, function(el){ var on = el.getAttribute('data-box') === st.box; el.classList.toggle('on', on); el.setAttribute('aria-checked', on); });
     list.innerHTML = KB.list.filter(function(b){ return st.items[b.id]; }).map(function(b){
@@ -68,11 +85,11 @@
     if (vP) return vP;
     var base = SCRIPT_SRC || (location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '') + 'js/cart.js');
     vP = import(new URL('box3d.js', base).href).then(function(M){
-      viewer = M.createViewer($('#boxCv')); viewer.setBox(st.box); sync(false); $('#boxLd').classList.add('gone'); window.__box = viewer; window.__boxReady = true; return viewer;
+      viewer = M.createViewer($('#boxCv')); viewer.setBox(st.box, cap()); sync(false); $('#boxLd').classList.add('gone'); window.__box = viewer; window.__boxReady = true; return viewer;
     }).catch(function(e){ $('#boxLd').innerHTML = 'Не удалось загрузить 3D — набор всё равно можно отправить'; console.warn(e); });
     return vP;
   }
-  function sync(drop){ if (!viewer) return; viewer.setBox(st.box); viewer.setItems(KB.list.filter(function(b){ return st.items[b.id]; }).map(function(b){ return { id: b.id, qty: st.items[b.id], poster: b.poster, aspect: b.aspect, bx: b.bx }; }), drop); }
+  function sync(drop){ if (!viewer) return; viewer.setBox(st.box, cap()); viewer.setItems(KB.list.filter(function(b){ return st.items[b.id]; }).map(function(b){ return { id: b.id, qty: st.items[b.id], poster: b.poster, aspect: b.aspect, bx: b.bx }; }), drop); }
   /* ---------- open / close ---------- */
   var lastFocus = null;
   function open(){ [].forEach.call(dr.querySelectorAll('img[data-src]'), function(im){ im.src = im.getAttribute('data-src'); im.removeAttribute('data-src'); }); lastFocus = document.activeElement; dr.classList.add('open'); dr.setAttribute('aria-hidden', 'false'); document.documentElement.classList.add('set-open'); loadViewer().then(function(v){ if (v) v.start(); }); setTimeout(function(){ var x = $('.set-x'); if (x) x.focus({ preventScroll: true }); }, 60); }
@@ -83,8 +100,8 @@
     var t = e.target.closest('[data-close],[data-box],[data-inc],[data-dec],[data-rm],[data-add]'); if (!t) return;
     if (t.hasAttribute('data-close')) return close();
     var id;
-    if ((id = t.getAttribute('data-box'))){ st.box = id; render(); if (viewer) viewer.toggleLid(true), lidLabel(); return; }
-    if ((id = t.getAttribute('data-inc')) || (id = t.getAttribute('data-add'))){ st.items[id] = Math.min(99, (st.items[id] || 0) + 1); render(); if (viewer){ viewer.toggleLid(true); lidLabel(); } return; }
+    if ((id = t.getAttribute('data-box'))){ st.box = id; render(); if (viewer) viewer.toggleLid(true), lidLabel(); if (total() > cap()) toast(null, 'В этой коробке ' + cap() + ' мест — в наборе ' + total() + ' ягод.'); return; }
+    if ((id = t.getAttribute('data-inc')) || (id = t.getAttribute('data-add'))){ if (total() >= cap()){ toast(null, fullMsg()); var fe = $('#setFill'); if (fe.animate) fe.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 320 }); return; } st.items[id] = Math.min(99, (st.items[id] || 0) + 1); render(); if (viewer){ viewer.toggleLid(true); lidLabel(); } return; }
     if ((id = t.getAttribute('data-dec'))){ st.items[id] = (st.items[id] || 0) - 1; if (st.items[id] <= 0) delete st.items[id]; render(); return; }
     if ((id = t.getAttribute('data-rm'))){ delete st.items[id]; render(); return; }
   });
@@ -110,9 +127,12 @@
     a.onfinish = function(){ im.remove(); bump(); };
   }
   function bump(){ if (cartBtn.animate) cartBtn.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(.3,1.6,.5,1)' }); }
-  function add(id, fromEl){ st.items[id] = Math.min(99, (st.items[id] || 0) + 1); render(); var b = byId[id]; if (fromEl) fly(fromEl, b.poster); toast(b.plain); }
+  function add(id, fromEl){
+    if (total() >= cap()){ toast(null, fullMsg()); return false; }
+    st.items[id] = Math.min(99, (st.items[id] || 0) + 1); render(); var b = byId[id]; if (fromEl) fly(fromEl, b.poster); toast(b.plain); return true;
+  }
   var tEl = document.createElement('div'); tEl.className = 'set-toast'; tEl.setAttribute('role', 'status'); document.body.appendChild(tEl); var tT = 0;
-  function toast(name){ tEl.innerHTML = '«' + name + '» в наборе · <button type="button">Открыть набор</button>'; tEl.classList.add('on'); clearTimeout(tT); tT = setTimeout(function(){ tEl.classList.remove('on'); }, 2600); }
+  function toast(name, msg){ var n = total(), c = cap(); tEl.classList.toggle('warn', !!msg); tEl.innerHTML = (msg ? msg : '«' + name + '» в наборе · ' + Math.min(n, c) + ' из ' + c) + ' <button type="button">' + (msg ? 'Сменить коробку' : 'Открыть набор') + '</button>'; tEl.classList.add('on'); clearTimeout(tT); tT = setTimeout(function(){ tEl.classList.remove('on'); }, 2600); }
   tEl.addEventListener('click', function(e){ if (e.target.closest('button')){ tEl.classList.remove('on'); open(); } });
   document.addEventListener('click', function(e){
     var t = e.target.closest('[data-addset]'); if (!t) return; e.preventDefault();
@@ -120,6 +140,6 @@
     var src = t.getAttribute('data-addset') === 'active' ? KB.el(KB.active()) : (t.closest('.card') && t.closest('.card').querySelector('.ph img')) || t;
     add(id, src);
   });
-  window.__cart = { open: open, close: close, add: add, state: function(){ return JSON.parse(JSON.stringify(st)); }, text: orderText };
+  window.__cart = { open: open, close: close, add: add, cap: cap, CAP: CAP, total: total, state: function(){ return JSON.parse(JSON.stringify(st)); }, text: orderText };
   render();
 })();
