@@ -383,7 +383,10 @@ export function createViewer(canvas, opts = {}){
   const ro = new ResizeObserver(fit); ro.observe(canvas);
   function frame(now){
     if (!running) return; requestAnimationFrame(frame);
-    const rdt = Math.min(.25, (now - (tPrev || now)) / 1000), dt = Math.min(.05, rdt); tPrev = now; Tm += dt;
+    const rdt = Math.min(.25, (now - (tPrev || now)) / 1000); tPrev = now; update(rdt);
+  }
+  function update(rdt){
+    const dt = Math.min(.05, rdt); Tm += dt;
     if (!drag){ rotY += rotV * dt; rotV *= Math.exp(-3 * dt); if (Tm - lastInput > 2.5){ rotY += dt * .22; } if (Tm - lastInput > 2.5) tiltX *= Math.exp(-1.2 * dt); }
     root.rotation.y = rotY; root.rotation.x = tiltX;
     if (Math.abs(lidT - lidOpen) > .001){ lidT += Math.sign(lidOpen - lidT) * Math.min(Math.abs(lidOpen - lidT), rdt * 1.4); } applyLid();
@@ -401,6 +404,7 @@ export function createViewer(canvas, opts = {}){
   function stop(){ running = false; }
   fit();
   return { setBox, setItems, toggleLid, start, stop, get lidOpen(){ return !!lidOpen; }, get boxId(){ return boxId; }, renderer, scene, cam, _state: () => ({ box: boxId, cap, berries: slotG.filter(g => g.userData.want).length, lid: lidT, rotY, tilt: tiltX }) ,
+    tick(dt, r, tilt){ running = false; rotY = r; rotV = 0; tiltX = tilt || 0; lastInput = Tm; update(dt); },   // deterministic stepping (offline demo recording)
     pose(r, lid, tilt){ rotY = r; rotV = 0; tiltX = tilt || 0; root.rotation.set(tiltX, r, 0); if (lid !== undefined){ lidOpen = lidT = lid; applyLid(); } const showB = box && (box.B.win || lidT > .32);
       slotG.forEach(g => { g.visible = showB; const o = g.userData.berry; if (o){ o.position.y = o.userData.rest; o.userData.drop = false; } g.userData.ring.material.opacity = .7; }); lastInput = Tm + 1e6; root.updateMatrixWorld(true); renderer.render(scene, cam); },
     ready: () => slotG.length > 0 && slotG.every(g => g.userData.ready),

@@ -4,8 +4,8 @@ const cache = {};
 export function berryMaterial(tex){
   // the colour atlas already carries the studio shading of the hero photos, so most of it is emitted as-is (crisp, true colours);
   // a darker diffuse + clear coat on top adds real 3D shading and glossy chocolate highlights from the scene lights
-  const m = new THREE.MeshPhysicalMaterial({ map: tex, color: new THREE.Color(.26, .26, .26), emissive: new THREE.Color(1, 1, 1), emissiveMap: tex, emissiveIntensity: .72,
-    roughness: .55, metalness: 0, clearcoat: .45, clearcoatRoughness: .18, envMapIntensity: .55 });
+  const m = new THREE.MeshStandardMaterial({ map: tex, color: new THREE.Color(.26, .26, .26), emissive: new THREE.Color(1, 1, 1), emissiveMap: tex, emissiveIntensity: .72,
+    roughness: .32, metalness: 0, envMapIntensity: .6 });
   m.toneMapped = false; return m;
 }
 export function leafMaterial(tex){
@@ -13,7 +13,7 @@ export function leafMaterial(tex){
   m.toneMapped = false; return m;
 }
 // a berry = its body mesh + crossed leaf cards (shared geometry/materials per flavour)
-export function makeBerry(b){ const g = new THREE.Group(); b.parts.forEach(p => { const me = new THREE.Mesh(p.geo, p.mat); me.castShadow = true; me.receiveShadow = false; g.add(me); }); return g; }
+export function makeBerry(b){ const g = new THREE.Group(); b.parts.forEach((p, i) => { const me = new THREE.Mesh(p.geo, p.mat); me.castShadow = i === 0; me.receiveShadow = false; g.add(me); }); return g; }
 function parse(buf){
   const dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x46546C67) throw new Error('not glb');
   const jl = dv.getUint32(12, true), json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl)));
