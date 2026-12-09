@@ -3,7 +3,7 @@
   var KB = window.__KB; if (!KB) return;
   var TG = 'https://t.me/Alvoyil', KEY = 'kvsh-set-v1', SCRIPT_SRC = document.currentScript && document.currentScript.src;
   // number of places in every box (editable): berries beyond this do not fit
-  var CAP = { pinkheart: 12, whiteheart: 12, oval: 15, round: 15, window: 16, whitebox: 16 };
+  var CAP = { pinkheart: 12, whiteheart: 12, oval: 12, round: 10, window: 12, whitebox: 12 };
   var BOXES = [
     { id: 'pinkheart',  name: 'Розовое сердце',   c1: '#ec5f97', c2: '#f39abb', shape: 'heart' },
     { id: 'whiteheart', name: 'Белое сердце',     c1: '#ffffff', c2: '#eef3f7', shape: 'heart' },
@@ -42,7 +42,8 @@
           '<h3>Форма коробки</h3><div class="boxes" id="boxList" role="radiogroup" aria-label="Форма коробки"></div>' +
           '<h3>Клубника в наборе <b id="setCnt"></b></h3><p class="set-warn" id="setWarn" role="alert"></p><ul class="set-list" id="setList"></ul>' +
           '<div class="set-add" id="setAdd"></div>' +
-          '<p class="set-note">Цену и сроки подтвердим в Telegram.</p>' +
+          '<div class="set-sum none" id="setSum" aria-live="polite"></div>' +
+          '<p class="set-note">Сроки и доставку уточним в Telegram.</p>' +
           '<div class="set-cta"><a class="btn btn-solid" id="setSend" target="_blank" rel="noopener" href="' + TG + '">Отправить в Telegram</a><button class="btn btn-ghost2" type="button" id="setCopy">Скопировать заказ</button></div>' +
         '</div>' +
       '</div>' +
@@ -51,14 +52,19 @@
   var boxList = $('#boxList'), list = $('#setList'), addRow = $('#setAdd');
   boxList.innerHTML = BOXES.map(function(b){ return '<button type="button" role="radio" class="bx" data-box="' + b.id + '">' + icon(b.shape, b.c1, b.c2) + '<span>' + b.name + '<em>' + CAP[b.id] + ' мест</em></span></button>'; }).join('');
   addRow.innerHTML = '<span>Добавить ещё:</span><div class="set-mini">' + KB.list.map(function(b){ return '<button type="button" class="mini" data-add="' + b.id + '" title="' + b.plain + '" aria-label="Добавить: ' + b.plain + '"><img data-src="' + b.poster + '" alt=""></button>'; }).join('') + '</div>';
+  /* prices (from the PRICES constant in index.html): all maths in kopecks */
+  function pr(id){ var b = byId[id]; return b && b.price ? b.price : null; }
+  var money = KB.money || function(v){ return v.toFixed(2).replace('.', ',') + '\u00a0BYN'; };
+  function sums(){ var now = 0, old = 0, n = 0; for (var k in st.items){ var p = pr(k); if (!p) continue; now += Math.round(p.now * 100) * st.items[k]; old += Math.round(p.old * 100) * st.items[k]; n += st.items[k]; } return { now: now / 100, old: old / 100, n: n }; }
   function boxName(){ for (var i = 0; i < BOXES.length; i++) if (BOXES[i].id === st.box) return BOXES[i].name; return ''; }
   function orderText(){
     var lines = ['Здравствуйте! Хочу собрать набор клубники в шоколаде.', 'Коробка: «' + boxName() + '» — ' + cap() + ' мест, заполнено ' + Math.min(total(), cap()) + ' из ' + cap() + '.'];
-    KB.list.forEach(function(b){ if (st.items[b.id]) lines.push('— ' + b.plain + ' × ' + st.items[b.id]); });
+    KB.list.forEach(function(b){ var q = st.items[b.id]; if (!q) return; var p = b.price; lines.push('— ' + b.plain + ' × ' + q + (p ? ' (' + money(p.now) + '/шт) = ' + money(Math.round(p.now * 100) * q / 100) : '')); });
     lines.push('Всего ягод: ' + total() + '.');
+    var S = sums(); if (S.n) lines.push('Итого за клубнику: ' + money(S.now) + (S.old > S.now ? ' (без скидки ' + money(S.old) + ', экономия ' + money(Math.round((S.old - S.now) * 100) / 100) + ')' : '') + '. Цену коробки уточним.');
     if (total() > cap()) lines.push('Не помещается в коробку: ' + (total() - cap()) + ' — подскажите, как лучше (вторая коробка или побольше).');
     else if (total() < cap()) lines.push('Свободных мест: ' + (cap() - total()) + '.');
-    lines.push('Подскажите, пожалуйста, цену и сроки.'); return lines.join('\n');
+    lines.push('Подскажите, пожалуйста, сроки и доставку.'); return lines.join('\n');
   }
   function render(){
     var n = total(); badge.textContent = n; badge.classList.toggle('on', n > 0); cartBtn.setAttribute('aria-label', 'Набор: ' + n + ' шт.');
@@ -74,8 +80,10 @@
     $('#setEmpty').classList.toggle('on', !n);
     [].forEach.call(boxList.children, function(el){ var on = el.getAttribute('data-box') === st.box; el.classList.toggle('on', on); el.setAttribute('aria-checked', on); });
     list.innerHTML = KB.list.filter(function(b){ return st.items[b.id]; }).map(function(b){
-      return '<li><img src="' + b.poster + '" alt=""><span class="snm">' + b.plain + '</span><span class="qty"><button type="button" data-dec="' + b.id + '" aria-label="Меньше">−</button><b>' + st.items[b.id] + '</b><button type="button" data-inc="' + b.id + '" aria-label="Больше">+</button></span><button type="button" class="rm" data-rm="' + b.id + '" aria-label="Убрать">×</button></li>';
+      return '<li><img src="' + b.poster + '" alt=""><span class="snm">' + b.plain + (b.price ? '<span class="lp"><b>' + money(Math.round(b.price.now * 100) * st.items[b.id] / 100) + '</b>' + (b.price.old > b.price.now ? '<s>' + money(Math.round(b.price.old * 100) * st.items[b.id] / 100) + '</s>' : '') + '<i>' + money(b.price.now) + ' × ' + st.items[b.id] + '</i></span>' : '') + '</span><span class="qty"><button type="button" data-dec="' + b.id + '" aria-label="Меньше">−</button><b>' + st.items[b.id] + '</b><button type="button" data-inc="' + b.id + '" aria-label="Больше">+</button></span><button type="button" class="rm" data-rm="' + b.id + '" aria-label="Убрать">×</button></li>';
     }).join('') || '<li class="none">Пока пусто — нажмите «Добавить в набор» под клубникой.</li>';
+    var S = sums(), se = $('#setSum'); se.classList.toggle('none', !S.n);
+    se.innerHTML = S.n ? '<span>Итого</span>' + (S.old > S.now ? '<s>' + money(S.old) + '</s>' : '') + '<b>' + money(S.now) + '</b>' + (S.old > S.now ? '<em>Экономия ' + money(Math.round((S.old - S.now) * 100) / 100) + ' · коробка — цену уточним</em>' : '<em>Коробка — цену уточним</em>') : '';
     var send = $('#setSend'); send.href = TG + '?text=' + encodeURIComponent(orderText()); send.classList.toggle('off', !n);
     save(); sync(true);
   }
@@ -140,6 +148,6 @@
     var src = t.getAttribute('data-addset') === 'active' ? KB.el(KB.active()) : (t.closest('.card') && t.closest('.card').querySelector('.ph img')) || t;
     add(id, src);
   });
-  window.__cart = { open: open, close: close, add: add, cap: cap, CAP: CAP, total: total, state: function(){ return JSON.parse(JSON.stringify(st)); }, text: orderText };
+  window.__cart = { open: open, close: close, add: add, cap: cap, CAP: CAP, total: total, state: function(){ return JSON.parse(JSON.stringify(st)); }, text: orderText, sums: sums };
   render();
 })();
