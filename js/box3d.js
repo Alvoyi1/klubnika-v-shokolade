@@ -13,6 +13,8 @@ export const BOXES = {
   whiteheart: { name: 'Белое сердце',     shape: 'heart',   w: 2.8, d: 2.5, h: .62, tissueC: '#f4b3c9', lidH: .3,  out: '#f7f6f4', inn: '#fbfbfa', lidC: '#f8f7f5', lid: 'lift', tissue: true }
 };
 
+Object.keys(BOXES).forEach(k => { BOXES[k].id = k; });
+
 /* ---------- 2D outlines (shape space: x right, y = towards the back) ---------- */
 function heartPts(n, w, d){
   const p = [];
@@ -204,6 +206,137 @@ export function arrange(B, n){
   return { pts: [], s: .1 };
 }
 
+
+/* ---------- neat, non-overlapping layout of the places ----------
+   Every berry lies in its own cup. A berry's footprint is an oriented rectangle (len along its axis, wid across);
+   rows / rings are solved so that no footprint touches another one or the walls, with the largest berry size that fits. */
+function rnd(k){ const x = Math.sin(k * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+function foot(L, a){ return { len: L * Math.min(1.22, .68 + .58 * a), wid: L * .88 }; }     // measured on the real meshes (leaves included)
+function rectPts(x, y, th, len, wid, pad = 0){
+  const ux = Math.sin(th), uy = Math.cos(th), vx = uy, vy = -ux, hl = len / 2 + pad, hw = wid / 2 + pad;
+  return [[x + ux * hl + vx * hw, y + uy * hl + vy * hw], [x + ux * hl - vx * hw, y + uy * hl - vy * hw], [x - ux * hl - vx * hw, y - uy * hl - vy * hw], [x - ux * hl + vx * hw, y - uy * hl + vy * hw]];
+}
+function polyGap(A, B){                              // >0: separation distance (along the best axis), <0: penetration depth (SAT, convex polygons)
+  let best = -1e9;
+  for (const P of [A, B]) for (let i = 0; i < P.length; i++){
+    const j = (i + 1) % P.length, nx = P[j][1] - P[i][1], ny = P[i][0] - P[j][0], l = Math.hypot(nx, ny) || 1;
+    let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+    A.forEach(q => { const d = (q[0] * nx + q[1] * ny) / l; a0 = Math.min(a0, d); a1 = Math.max(a1, d); });
+    B.forEach(q => { const d = (q[0] * nx + q[1] * ny) / l; b0 = Math.min(b0, d); b1 = Math.max(b1, d); });
+    best = Math.max(best, Math.max(b0 - a1, a0 - b1));
+  }
+  return best;
+}
+export { polyGap };
+export function hull2(pts){
+  const P = pts.slice().sort((p, q) => p[0] - q[0] || p[1] - q[1]); if (P.length < 3) return P;
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+  for (const p of P){ while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = P.length - 1; i >= 0; i--){ const p = P[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  lo.pop(); up.pop(); return lo.concat(up);
+}
+let FPAD = 0;
+function comps(n, r, mx, cur, out){ if (r === 0){ if (n === 0) out.push(cur.slice()); return; } for (let c = 1; c <= Math.min(mx, n - (r - 1)); c++){ if (cur.length && Math.abs(c - cur[cur.length - 1]) > 1) continue; cur.push(c); comps(n - c, r - 1, mx, cur, out); cur.pop(); } }
+const PROF = [[1, .8], [.55, 1], [-.2, .9], [-1, .28]];            // berry footprint, convex: wide leaf crown -> tapering tip (u along the axis, v across; in half-length / half-width units)
+function polyPts(x, y, th, len, wid, pad = 0){
+  const ux = Math.sin(th), uy = Math.cos(th), vx = uy, vy = -ux, hl = len / 2 + pad, hw = wid / 2 + pad, out = [];
+  PROF.forEach(([u, v]) => out.push([x + ux * u * hl + vx * v * hw, y + uy * u * hl + vy * v * hw]));
+  for (let i = PROF.length - 1; i >= 0; i--){ const [u, v] = PROF[i]; out.push([x + ux * u * hl - vx * v * hw, y + uy * u * hl - vy * v * hw]); }
+  return out;
+}
+function cellsFor(pat, L, a, fan, yc, kx, ky){
+  const f = foot(L, a), px = f.wid * 1.03 * kx, gp = .012, rows = pat.map((cnt, r) => { const row = []; for (let i = 0; i < cnt; i++){ const x = (i - (cnt - 1) / 2) * px; row.push({ x, th: fan * x }); } return row; });
+  const gaps = [];                                       // minimal row spacing: nest the tapering tips between the leaf crowns of the next row
+  for (let r = 0; r + 1 < rows.length; r++){
+    let lo = f.len * .35, hi = f.len * 1.6;
+    for (let it = 0; it < 14; it++){ const mid = (lo + hi) / 2; let ok = true;
+      for (const c of rows[r]){ for (const d of rows[r + 1]) if (polyGap(polyPts(c.x, 0, c.th, f.len, f.wid), polyPts(d.x, -mid, d.th, f.len, f.wid)) < gp){ ok = false; break; } if (!ok) break; }
+      if (ok) hi = mid; else lo = mid; }
+    gaps.push(hi * ky);
+  }
+  const total = gaps.reduce((t, g) => t + g, 0), cells = []; let y = yc + total / 2;
+  rows.forEach((row, r) => { row.forEach(c => cells.push({ x: c.x, y, th: c.th })); if (r < gaps.length) y -= gaps[r]; });
+  f.pad = FPAD; f.minGap = Math.min(...gaps, 9); return { cells, f };
+}
+function fits(lim, cells, f){ const pad = f.pad || 0; return cells.every(c => polyPts(c.x, c.y, c.th, f.len, f.wid, pad).every(q => inside(lim, q[0], q[1]))); }
+function rowsLayout(B, cap, o){
+  const lim = outline(B, -.09), pats = []; FPAD = B.shape === 'heart' ? .05 : .02;
+  if (B.shape === 'rect'){ const n = Math.ceil(Math.sqrt(cap)); const rows = Math.ceil(cap / n), pat = []; for (let r = 0; r < rows; r++) pat.push(Math.min(n, cap - r * n)); pats.push(pat); }
+  else for (let R = 3; R <= 5; R++) comps(cap, R, 5, [], pats);
+  let best = null;
+  for (const pat of pats){
+    let jag = 0; for (let i = 1; i < pat.length; i++) jag += Math.abs(pat[i] - pat[i - 1]) > 1 ? 3 : Math.abs(pat[i] - pat[i - 1]) === 0 ? .6 : 0;   // neat: neighbouring rows differ by exactly one (staggered) or are equal
+    const ok = L => { for (let k = -5; k <= 5; k++){ const yc = k * B.d * .05, r = cellsFor(pat, L, o.a, o.fan || 0, yc, 1, 1); if (fits(lim, r.cells, r.f)) return yc; } return null; };
+    let lo = .2, hi = o.Lmax, found = null;
+    if (ok(lo) === null) continue;
+    for (let it = 0; it < 14; it++){ const mid = (lo + hi) / 2; if (ok(mid) !== null) lo = mid; else hi = mid; }
+    const score = lo - jag * .004; if (!best || score > best.score) best = { pat, L: lo, yc: ok(lo), score };
+  }
+  if (!best) return null;
+  let { pat, L, yc } = best, kx = 1, ky = 1;                // use the spare room: spread the rows / berries evenly
+  for (let k = 1.02; k <= 1.8; k += .02){ const r = cellsFor(pat, L, o.a, o.fan || 0, yc, k, 1); if (fits(lim, r.cells, r.f)) kx = k; else break; }
+  for (let k = 1.02; k <= 1.8; k += .02){ const r = cellsFor(pat, L, o.a, o.fan || 0, yc, kx, k); if (fits(lim, r.cells, r.f)) ky = k; else break; }
+  const { cells, f } = cellsFor(pat, L, o.a, o.fan || 0, yc, kx, ky), px = f.wid * 1.03 * kx, py = f.minGap;
+  return cells.map((c, k) => ({ x: c.x, y: c.y, th: c.th, a: o.a + (rnd(k + 3) - .5) * .05, roll: (rnd(k + 6) - .5) * .1, L, cr: Math.min(f.wid * 1.04, px, py) * .5 * .96, len: f.len, wid: f.wid, pat }));
+}
+
+function latticeLayout(B, cap, o){                     // staggered rows (like the heart photo): berries on a regular lattice, only the places inside the walls
+  const lim = outline(B, -.09), cy0 = B.shape === 'heart' ? B.d * .04 : 0; FPAD = B.shape === 'heart' ? .04 : .02;
+  for (let L = o.Lmax; L > .22; L *= .985){
+    const f = foot(L, o.a), px = f.wid * 1.03; let lo = f.len * .35, hi = f.len * 1.6;
+    const pr = (dy) => { const c = { x: 0, th: 0 }; return [-px / 2, px / 2].every(dx => polyGap(polyPts(0, 0, 0, f.len, f.wid), polyPts(dx, -dy, o.fan * dx, f.len, f.wid)) >= .012) && polyGap(polyPts(0, 0, 0, f.len, f.wid), polyPts(0, -dy * 2, 0, f.len, f.wid)) >= .012; };
+    for (let it = 0; it < 14; it++){ const m = (lo + hi) / 2; if (pr(m)) hi = m; else lo = m; }
+    const py = hi; let best = null;
+    for (let sh = 0; sh < 12; sh++) for (const h0 of [0, .5]){
+      const cells = [];
+      for (let r = -8; r <= 8; r++){ const y = cy0 + (r + sh / 12) * py, h = (((r % 2) + 2) % 2 ? 1 - h0 : h0) % 1;
+        for (let i = -9; i <= 9; i++){ const x = (i + h) * px, th = o.fan * x; if (polyPts(x, y, th, f.len, f.wid, FPAD).every(q => inside(lim, q[0], q[1]))) cells.push({ x, y, th }); } }
+      if (cells.length >= cap && (!best || cells.length < best.length)) best = cells;
+    }
+    if (best){
+      let ex = best.length - cap;
+      while (ex > 0){ best.sort((p, q) => Math.hypot(q.x, q.y - cy0) - Math.hypot(p.x, p.y - cy0)); const c = best[0], m = best.findIndex(q => q !== c && Math.abs(q.y - c.y) < 1e-6 && Math.abs(q.x + c.x) < 1e-6);
+        if (ex >= 2 && m > 0){ best.splice(m, 1); best.shift(); ex -= 2; } else { best.shift(); ex--; } }
+      best.sort((p, q) => q.y - p.y || p.x - q.x);
+      return best.map((c, k) => ({ x: c.x, y: c.y, th: c.th, a: o.a + (rnd(k + 3) - .5) * .05, roll: (rnd(k + 6) - .5) * .1, L, cr: Math.min(px, py) * .5 * .96, len: f.len, wid: f.wid }));
+    }
+  }
+  return null;
+}
+function ringsLayout(B, cap, o){
+  const R = B.w / 2 - .09;
+  for (let L = o.Lmax; L > .22; L *= .98){
+    const f = foot(L, o.a), len = f.len, wid = f.wid, gap = len * 1.03, rings = [];
+    let r = R - Math.sqrt(Math.max(0, 1)) * 0; r = Math.sqrt(Math.max(0, (R * R) - (wid / 2) ** 2)) - len / 2 - .005;     // outermost ring: far corners touch the wall circle
+    while (r - len / 2 > wid * .55 && rings.length < 2){
+      const rin = r - len / 2, n = Math.floor(Math.PI / Math.asin(Math.min(1, wid * 1.04 / (2 * rin)))); rings.push({ r, n }); r -= gap;
+    }
+    const rest = r + len / 2 - (rings.length ? 0 : 0), cr = rings.length ? rings[rings.length - 1].r - len / 2 : R;
+    const center = cr >= foot(L, .55).wid * .62 + .03;
+    const total = rings.reduce((t, g) => t + g.n, 0) + (center ? 1 : 0);
+    if (total >= cap){
+      let ex = total - cap; const ns = rings.map(g => g.n);
+      for (let k = 0; ex > 0; k++){ const i = k % rings.length; if (ns[i] > 3){ ns[i]--; ex--; } else if (k > 200) break; }
+      const out = []; if (center){ const fc = foot(L, .55); out.push({ x: 0, y: 0, th: 0, a: .55, roll: 0, L, cr: Math.min(fc.wid, f.wid) * .5, len: fc.len, wid: fc.wid }); }
+      rings.forEach((g, ri) => { for (let i = 0; i < ns[ri]; i++){ const t = (i + (ri % 2 ? .5 : 0)) / ns[ri] * Math.PI * 2; out.push({ x: Math.sin(t) * g.r, y: Math.cos(t) * g.r, th: t, a: o.a - ri * .12, roll: (rnd(i + ri * 9) - .5) * .1, L, cr: Math.min(wid * 1.07 / 2, g.r * Math.PI / ns[ri]) * .96 * (ri ? 1 : 1), len, wid }); } });
+      return out.slice(0, cap).length === cap ? out.slice(0, cap) : null;
+    }
+  }
+  return null;
+}
+const LAY = {
+  window: { type: 'rows', a: 1.3, Lmax: 1.1, fan: 0 }, whitebox: { type: 'rows', a: 1.3, Lmax: 1.1, fan: 0 },
+  whiteheart: { type: 'rows', a: 1.35, Lmax: 1.1, fan: .14 }, pinkheart: { type: 'rows', a: 1.35, Lmax: 1.1, fan: .14 },
+  oval: { type: 'rows', a: 1.15, Lmax: 1.1, fan: .12 }, round: { type: 'rings', a: 1.0, Lmax: 1.1 }
+};
+const PRE = {"window:16":[{"x":-0.938,"y":0.859,"th":0,"a":1.306,"roll":0.048,"L":0.46,"cr":0.202},{"x":-0.313,"y":0.859,"th":0,"a":1.314,"roll":0.042,"L":0.46,"cr":0.202},{"x":0.313,"y":0.859,"th":0,"a":1.303,"roll":0.032,"L":0.46,"cr":0.202},{"x":0.938,"y":0.859,"th":0,"a":1.324,"roll":0.045,"L":0.46,"cr":0.202},{"x":-0.938,"y":0.286,"th":0,"a":1.321,"roll":0.025,"L":0.46,"cr":0.202},{"x":-0.313,"y":0.286,"th":0,"a":1.316,"roll":0.015,"L":0.46,"cr":0.202},{"x":0.313,"y":0.286,"th":0,"a":1.322,"roll":-0.029,"L":0.46,"cr":0.202},{"x":0.938,"y":0.286,"th":0,"a":1.312,"roll":0.044,"L":0.46,"cr":0.202},{"x":-0.938,"y":-0.286,"th":0,"a":1.307,"roll":-0.038,"L":0.46,"cr":0.202},{"x":-0.313,"y":-0.286,"th":0,"a":1.285,"roll":0.033,"L":0.46,"cr":0.202},{"x":0.313,"y":-0.286,"th":0,"a":1.322,"roll":-0.033,"L":0.46,"cr":0.202},{"x":0.938,"y":-0.286,"th":0,"a":1.281,"roll":-0.043,"L":0.46,"cr":0.202},{"x":-0.938,"y":-0.859,"th":0,"a":1.317,"roll":0.045,"L":0.46,"cr":0.202},{"x":-0.313,"y":-0.859,"th":0,"a":1.284,"roll":-0.03,"L":0.46,"cr":0.202},{"x":0.313,"y":-0.859,"th":0,"a":1.278,"roll":0.023,"L":0.46,"cr":0.202},{"x":0.938,"y":-0.859,"th":0,"a":1.322,"roll":-0.039,"L":0.46,"cr":0.202}],"whitebox:16":[{"x":-0.938,"y":0.859,"th":0,"a":1.306,"roll":0.048,"L":0.46,"cr":0.202},{"x":-0.313,"y":0.859,"th":0,"a":1.314,"roll":0.042,"L":0.46,"cr":0.202},{"x":0.313,"y":0.859,"th":0,"a":1.303,"roll":0.032,"L":0.46,"cr":0.202},{"x":0.938,"y":0.859,"th":0,"a":1.324,"roll":0.045,"L":0.46,"cr":0.202},{"x":-0.938,"y":0.286,"th":0,"a":1.321,"roll":0.025,"L":0.46,"cr":0.202},{"x":-0.313,"y":0.286,"th":0,"a":1.316,"roll":0.015,"L":0.46,"cr":0.202},{"x":0.313,"y":0.286,"th":0,"a":1.322,"roll":-0.029,"L":0.46,"cr":0.202},{"x":0.938,"y":0.286,"th":0,"a":1.312,"roll":0.044,"L":0.46,"cr":0.202},{"x":-0.938,"y":-0.286,"th":0,"a":1.307,"roll":-0.038,"L":0.46,"cr":0.202},{"x":-0.313,"y":-0.286,"th":0,"a":1.285,"roll":0.033,"L":0.46,"cr":0.202},{"x":0.313,"y":-0.286,"th":0,"a":1.322,"roll":-0.033,"L":0.46,"cr":0.202},{"x":0.938,"y":-0.286,"th":0,"a":1.281,"roll":-0.043,"L":0.46,"cr":0.202},{"x":-0.938,"y":-0.859,"th":0,"a":1.317,"roll":0.045,"L":0.46,"cr":0.202},{"x":-0.313,"y":-0.859,"th":0,"a":1.284,"roll":-0.03,"L":0.46,"cr":0.202},{"x":0.313,"y":-0.859,"th":0,"a":1.278,"roll":0.023,"L":0.46,"cr":0.202},{"x":0.938,"y":-0.859,"th":0,"a":1.322,"roll":-0.039,"L":0.46,"cr":0.202}],"round:15":[{"x":0,"y":0.913,"th":0,"a":1,"roll":0.032,"L":0.377,"cr":0.17},{"x":0.457,"y":0.791,"th":0.524,"a":1,"roll":-0.04,"L":0.377,"cr":0.17},{"x":0.791,"y":0.457,"th":1.047,"a":1,"roll":0.03,"L":0.377,"cr":0.17},{"x":0.913,"y":0,"th":1.571,"a":1,"roll":0.013,"L":0.377,"cr":0.17},{"x":0.791,"y":-0.457,"th":2.094,"a":1,"roll":0.028,"L":0.377,"cr":0.17},{"x":0.457,"y":-0.791,"th":2.618,"a":1,"roll":0.006,"L":0.377,"cr":0.17},{"x":0,"y":-0.913,"th":3.142,"a":1,"roll":0.048,"L":0.377,"cr":0.17},{"x":-0.457,"y":-0.791,"th":3.665,"a":1,"roll":0.042,"L":0.377,"cr":0.17},{"x":-0.791,"y":-0.457,"th":4.189,"a":1,"roll":0.032,"L":0.377,"cr":0.17},{"x":-0.913,"y":0,"th":4.712,"a":1,"roll":0.045,"L":0.377,"cr":0.17},{"x":-0.791,"y":0.457,"th":5.236,"a":1,"roll":0.025,"L":0.377,"cr":0.17},{"x":-0.457,"y":0.791,"th":5.76,"a":1,"roll":0.015,"L":0.377,"cr":0.17},{"x":0.38,"y":0.22,"th":1.047,"a":0.88,"roll":0.045,"L":0.377,"cr":0.17},{"x":0,"y":-0.439,"th":3.142,"a":0.88,"roll":0.025,"L":0.377,"cr":0.17},{"x":-0.38,"y":0.22,"th":5.236,"a":0.88,"roll":0.015,"L":0.377,"cr":0.17}],"oval:15":[{"x":-0.373,"y":0.561,"th":-0.045,"a":1.156,"roll":0.048,"L":0.412,"cr":0.179},{"x":0,"y":0.561,"th":0,"a":1.164,"roll":0.042,"L":0.412,"cr":0.179},{"x":0.373,"y":0.561,"th":0.045,"a":1.153,"roll":0.032,"L":0.412,"cr":0.179},{"x":-1.12,"y":0.043,"th":-0.134,"a":1.174,"roll":0.045,"L":0.412,"cr":0.179},{"x":-0.747,"y":0.043,"th":-0.09,"a":1.171,"roll":0.025,"L":0.412,"cr":0.179},{"x":-0.373,"y":0.043,"th":-0.045,"a":1.166,"roll":0.015,"L":0.412,"cr":0.179},{"x":0,"y":0.043,"th":0,"a":1.172,"roll":-0.029,"L":0.412,"cr":0.179},{"x":0.373,"y":0.043,"th":0.045,"a":1.162,"roll":0.044,"L":0.412,"cr":0.179},{"x":0.747,"y":0.043,"th":0.09,"a":1.157,"roll":-0.038,"L":0.412,"cr":0.179},{"x":1.12,"y":0.043,"th":0.134,"a":1.135,"roll":0.033,"L":0.412,"cr":0.179},{"x":-0.747,"y":-0.475,"th":-0.09,"a":1.172,"roll":-0.033,"L":0.412,"cr":0.179},{"x":-0.373,"y":-0.475,"th":-0.045,"a":1.131,"roll":-0.043,"L":0.412,"cr":0.179},{"x":0,"y":-0.475,"th":0,"a":1.167,"roll":0.045,"L":0.412,"cr":0.179},{"x":0.373,"y":-0.475,"th":0.045,"a":1.134,"roll":-0.03,"L":0.412,"cr":0.179},{"x":0.747,"y":-0.475,"th":0.09,"a":1.128,"roll":0.023,"L":0.412,"cr":0.179}],"pinkheart:12":[{"x":-0.919,"y":0.653,"th":-0.129,"a":1.356,"roll":0.048,"L":0.406,"cr":0.177},{"x":-0.552,"y":0.653,"th":-0.077,"a":1.364,"roll":0.042,"L":0.406,"cr":0.177},{"x":0.552,"y":0.653,"th":0.077,"a":1.353,"roll":0.032,"L":0.406,"cr":0.177},{"x":0.919,"y":0.653,"th":0.129,"a":1.374,"roll":0.045,"L":0.406,"cr":0.177},{"x":-0.919,"y":0.143,"th":-0.129,"a":1.371,"roll":0.025,"L":0.406,"cr":0.177},{"x":-0.552,"y":0.143,"th":-0.077,"a":1.366,"roll":0.015,"L":0.406,"cr":0.177},{"x":-0.184,"y":0.143,"th":-0.026,"a":1.372,"roll":-0.029,"L":0.406,"cr":0.177},{"x":0.184,"y":0.143,"th":0.026,"a":1.362,"roll":0.044,"L":0.406,"cr":0.177},{"x":0.552,"y":0.143,"th":0.077,"a":1.357,"roll":-0.038,"L":0.406,"cr":0.177},{"x":0.919,"y":0.143,"th":0.129,"a":1.335,"roll":0.033,"L":0.406,"cr":0.177},{"x":-0.184,"y":-0.368,"th":-0.026,"a":1.372,"roll":-0.033,"L":0.406,"cr":0.177},{"x":0.184,"y":-0.368,"th":0.026,"a":1.331,"roll":-0.043,"L":0.406,"cr":0.177}],"whiteheart:12":[{"x":-0.919,"y":0.653,"th":-0.129,"a":1.356,"roll":0.048,"L":0.406,"cr":0.177},{"x":-0.552,"y":0.653,"th":-0.077,"a":1.364,"roll":0.042,"L":0.406,"cr":0.177},{"x":0.552,"y":0.653,"th":0.077,"a":1.353,"roll":0.032,"L":0.406,"cr":0.177},{"x":0.919,"y":0.653,"th":0.129,"a":1.374,"roll":0.045,"L":0.406,"cr":0.177},{"x":-0.919,"y":0.143,"th":-0.129,"a":1.371,"roll":0.025,"L":0.406,"cr":0.177},{"x":-0.552,"y":0.143,"th":-0.077,"a":1.366,"roll":0.015,"L":0.406,"cr":0.177},{"x":-0.184,"y":0.143,"th":-0.026,"a":1.372,"roll":-0.029,"L":0.406,"cr":0.177},{"x":0.184,"y":0.143,"th":0.026,"a":1.362,"roll":0.044,"L":0.406,"cr":0.177},{"x":0.552,"y":0.143,"th":0.077,"a":1.357,"roll":-0.038,"L":0.406,"cr":0.177},{"x":0.919,"y":0.143,"th":0.129,"a":1.335,"roll":0.033,"L":0.406,"cr":0.177},{"x":-0.184,"y":-0.368,"th":-0.026,"a":1.372,"roll":-0.033,"L":0.406,"cr":0.177},{"x":0.184,"y":-0.368,"th":0.026,"a":1.331,"roll":-0.043,"L":0.406,"cr":0.177}]};      // solved offline with the solver below (rows / rings, real-mesh footprints); the solver only runs for capacities not listed here
+export function layoutSlots(B, cap){
+  if (PRE[B.id + ':' + cap]) return PRE[B.id + ':' + cap].map(q => ({ ...q, len: 0, wid: 0 }));
+  const o = LAY[B.id] || LAY.window, run = (c) => o.type === 'rings' ? ringsLayout(B, c, o) : B.shape === 'rect' ? rowsLayout(B, c, o) : latticeLayout(B, c, o); let S = run(cap);
+  while (!S && cap > 1){ cap--; S = run(cap); }     // never silently overflow
+  return S || [];
+}
+
 /* ---------- the viewer ---------- */
 export function createViewer(canvas, opts = {}){
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -239,14 +372,14 @@ export function createViewer(canvas, opts = {}){
       const all = []; for (let a = 0; a < 16; a++) all.push(a / 16 * Math.PI * 2);
       const rad = Math.hypot(Math.max(-bb.min.x, bb.max.x), Math.max(-bb.min.z, bb.max.z)) * .93;     // corners of square boxes swing a bit outside the frame — fine
       all.forEach(an => [bb.min.y, bb.max.y + .2].forEach(y => pts.push(new THREE.Vector3(Math.cos(an) * rad, y, Math.sin(an) * rad))));
-      lb.max.y = lb.min.y + (lb.max.y - lb.min.y) * .3; add(lb, [0], 0);          // the leaning lid may run off the top edge: the berries get the frame
+      lb.max.y = lb.min.y + (lb.max.y - lb.min.y) * .12; add(lb, [0], 0);          // the leaning lid may run off the top edge: the berries get the frame
     } else pts = [new THREE.Vector3(-1.5, 0, -1.5), new THREE.Vector3(1.5, 1.5, 1.5)];
     let ymin = 1e9, ymax = -1e9; pts.forEach(p => { ymin = Math.min(ymin, p.y); ymax = Math.max(ymax, p.y); });
     const cy = ymin + (ymax - ymin) * .38, tgt = new THREE.Vector3(0, cy, 0);
     let lo = 1, hi = 60;
     for (let k = 0; k < 26; k++){
       const d = (lo + hi) / 2; cam.position.set(0, cy + d * Math.sin(PITCH), d * Math.cos(PITCH)); cam.lookAt(tgt); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
-      let ok = true; for (const p of pts){ const q = p.clone().project(cam); if (Math.abs(q.x) > .9 || Math.abs(q.y) > .86 || q.z > 1){ ok = false; break; } }
+      let ok = true; for (const p of pts){ const q = p.clone().project(cam); if (Math.abs(q.x) > .93 || Math.abs(q.y) > .9 || q.z > 1){ ok = false; break; } }
       if (ok) hi = d; else lo = d;
     }
     cam.position.set(0, cy + hi * Math.sin(PITCH), hi * Math.cos(PITCH)); cam.lookAt(tgt); cam.updateProjectionMatrix(); dirty = 2;
@@ -265,40 +398,7 @@ export function createViewer(canvas, opts = {}){
     let dx = x - ax, dy = y - ay; if (Math.hypot(dx, dy) < .15){ dx = 0; dy = 1; }
     return Math.atan2(dx, dy) * 1.25 + (rnd(k) - .5) * 1.7;   // angle from "towards the back", clockwise
   }
-  /* ---------- fixed places per box ----------
-     slot: x, y (shape space, y = back), th (where the leaves point, clockwise from the back), a (90° = lying, 0 = upright),
-     roll (spin about the berry's own axis; small, so the decorated side stays on top), L (berry length incl. leaves), cr (cup radius) */
-  function makeSlots(B, cap){
-    const S = [];
-    if (B.shape === 'rect'){                          // strict grid, every row the same way: tips forward, leaves to the back
-      const n = Math.ceil(Math.sqrt(cap)), inner = B.w - .2, sp = inner / n;
-      for (let r = 0; r < n; r++) for (let c = 0; c < n && S.length < cap; c++){
-        const k = S.length; S.push({ x: -inner / 2 + sp * (c + .5), y: inner / 2 - sp * (r + .5) + sp * .12, th: (rnd(k + 11) - .5) * .14, a: 1.2 + rnd(k + 5) * .12, roll: (rnd(k + 2) - .5) * .4, L: sp * 1.3, cr: sp * .44 });
-      }
-    } else if (B.shape === 'circle'){                 // concentric rings, tilted outwards, decorated faces up
-      const n1 = cap > 7 ? Math.round((cap - 1) * .36) : cap - 1, n2 = cap - 1 - n1, R = B.w / 2 - .1;
-      const sp = Math.min(2 * Math.PI * R * .72 / Math.max(n2, 1), 2 * Math.PI * R * .36 / Math.max(n1, 1));
-      S.push({ x: 0, y: 0, th: 0, a: .45, roll: 0, L: sp * 1.42, cr: sp * .46 });
-      for (let i = 0; i < n1; i++){ const t = i / n1 * Math.PI * 2 + .3, r = R * .38; S.push({ x: Math.sin(t) * r, y: Math.cos(t) * r, th: t, a: .95 + rnd(i + 40) * .2, roll: (rnd(i + 3) - .5) * .5, L: sp * 1.42, cr: sp * .46 }); }
-      for (let i = 0; i < n2; i++){ const t = i / n2 * Math.PI * 2, r = R * .76; S.push({ x: Math.sin(t) * r, y: Math.cos(t) * r, th: t + (rnd(i + 70) - .5) * .3, a: .9 + rnd(i + 50) * .3, roll: (rnd(i + 9) - .5) * .5, L: sp * 1.42, cr: sp * .46 }); }
-    } else {
-      const { pts, s: sp } = arrange(B, cap);
-      pts.forEach(([x, y], k) => {
-        if (B.shape === 'heart') S.push({ x, y, th: leafDir(B, x, y, k * 7 + 1), a: 1.42 + rnd(k + 8) * .1, roll: (rnd(k + 4) - .5) * .5, L: sp * 1.3, cr: sp * .46 });
-        else S.push({ x, y, th: rnd(k * 3 + 1) * Math.PI * 2, a: .85 + rnd(k + 21) * .65, roll: (rnd(k + 6) - .5) * .7, L: sp * 1.27, cr: sp * .44 });   // oval: all directions, some half-upright
-      });
-    }
-    // keep both ends of every berry inside the walls
-    const lim = outline(B, -.1);
-    S.forEach(q => {
-      const reach = q.L * (.2 + .36 * Math.sin(q.a)), ux = Math.sin(q.th), uy = Math.cos(q.th);
-      for (let k = 0; k < 16; k++){
-        if (inside(lim, q.x + ux * reach, q.y + uy * reach) && inside(lim, q.x - ux * reach * .7, q.y - uy * reach * .7) && inside(lim, q.x + uy * q.cr, q.y - ux * q.cr) && inside(lim, q.x - uy * q.cr, q.y + ux * q.cr)) break;
-        q.x *= .94; q.y = q.y * .94 + (B.shape === 'heart' ? B.d * .06 : 0) * .06;
-      }
-    });
-    return S;
-  }
+  function makeSlots(B, cap){ return layoutSlots(B, cap); }
   const ringTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 10, 64, 64, 62);
     g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.55, 'rgba(255,170,205,.0)'); g.addColorStop(.78, 'rgba(255,120,175,.95)'); g.addColorStop(1, 'rgba(255,120,175,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
@@ -319,7 +419,7 @@ export function createViewer(canvas, opts = {}){
       g.userData.cup = cup; g.userData.ring = ring; g.userData.ch = ch; g.userData.want = null; g.userData.ready = true; root.add(g); slotG.push(g);
     });
     if (B.pearls){                                     // small pink sugar pearls between the berries (round box reference)
-      const N = 46, geo = new THREE.SphereGeometry(.034, 14, 10), m = new THREE.MeshPhysicalMaterial({ color: '#f07aa5', roughness: .25, clearcoat: 1, clearcoatRoughness: .1, envMapIntensity: 1 });
+      const N = 26, geo = new THREE.SphereGeometry(.034, 14, 10), m = new THREE.MeshPhysicalMaterial({ color: '#f07aa5', roughness: .25, clearcoat: 1, clearcoatRoughness: .1, envMapIntensity: 1 });
       const im = new THREE.InstancedMesh(geo, m, N), M4 = new THREE.Matrix4(), R = B.w / 2 - .14; let k = 0, tries = 0;
       while (k < N && tries++ < 4000){
         const t = rnd(tries * 1.7) * Math.PI * 2, r = Math.sqrt(rnd(tries * 2.3 + 1)) * R, x = Math.sin(t) * r, y = Math.cos(t) * r;
@@ -335,7 +435,7 @@ export function createViewer(canvas, opts = {}){
     o.quaternion.setFromEuler(new THREE.Euler(-q.a, 0, 0, 'XYZ')).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), q.roll));
     o.updateMatrix(); let mn = 1e9; const pa = b.geo.attributes.position, v = new THREE.Vector3();
     for (let i = 0; i < pa.count; i += 3){ v.fromBufferAttribute(pa, i).applyMatrix4(o.matrix); mn = Math.min(mn, v.y); }
-    o.userData.rest = -mn + .012; o.position.set(0, o.userData.rest + (drop ? 2.4 : 0), 0); o.userData.vy = 0; o.userData.drop = !!drop;
+    o.userData.rest = -mn + .012; o.position.set(0, o.userData.rest + (drop ? 2.4 : 0), q.L * .09); o.userData.vy = 0; o.userData.drop = !!drop;
     g.add(o); g.userData.berry = o; return o;
   }
   function layoutBerries(dropNew){
@@ -407,6 +507,23 @@ export function createViewer(canvas, opts = {}){
     tick(dt, r, tilt){ running = false; rotY = r; rotV = 0; tiltX = tilt || 0; lastInput = Tm; update(dt); },   // deterministic stepping (offline demo recording)
     pose(r, lid, tilt){ rotY = r; rotV = 0; tiltX = tilt || 0; root.rotation.set(tiltX, r, 0); if (lid !== undefined){ lidOpen = lidT = lid; applyLid(); } const showB = box && (box.B.win || lidT > .32);
       slotG.forEach(g => { g.visible = showB; const o = g.userData.berry; if (o){ o.position.y = o.userData.rest; o.userData.drop = false; } g.userData.ring.material.opacity = .7; }); lastInput = Tm + 1e6; root.updateMatrixWorld(true); renderer.render(scene, cam); },
+    _cal(){ root.updateMatrixWorld(true); const inv = root.matrixWorld.clone().invert(), v = new THREE.Vector3(), out = [];
+      slotG.forEach((g, i) => { const o = g.userData.berry; if (!o || i > 3) return; const q = slots[i], ux = Math.sin(q.th), uy = Math.cos(q.th); let a0 = 1e9, a1 = -1e9, c0 = 1e9, c1 = -1e9;
+        o.traverse(m => { if (!m.isMesh) return; const pa = m.geometry.attributes.position; for (let k = 0; k < pa.count; k++){ v.fromBufferAttribute(pa, k).applyMatrix4(m.matrixWorld).applyMatrix4(inv); const x = v.x - q.x, y = -v.z - q.y, al = x * ux + y * uy, cr = x * uy - y * ux; a0 = Math.min(a0, al); a1 = Math.max(a1, al); c0 = Math.min(c0, cr); c1 = Math.max(c1, cr); } });
+        out.push({ len: +(a1 - a0).toFixed(3), mid: +((a1 + a0) / 2).toFixed(3), wid: +(c1 - c0).toFixed(3), cmid: +((c1 + c0) / 2).toFixed(3), L: q.L, a: q.a, predLen: +(q.len || 0).toFixed(3), predWid: +(q.wid || 0).toFixed(3) }); });
+      return out; },
+    _slots: () => slots.map(q => ({ x: +q.x.toFixed(3), y: +q.y.toFixed(3), th: +q.th.toFixed(2), a: +q.a.toFixed(2), L: +q.L.toFixed(3), cr: +q.cr.toFixed(3) })),
+    _check(){                                           // real meshes: footprint hulls in box space, pairwise overlap + wall check
+      root.updateMatrixWorld(true); const inv = root.matrixWorld.clone().invert(), v = new THREE.Vector3(), lim = outline(box.B, -.04), H = [];
+      slotG.forEach((g, i) => { const o = g.userData.berry; if (!o) return; const pts = [];
+        o.traverse(m => { if (!m.isMesh) return; const pa = m.geometry.attributes.position; for (let k = 0; k < pa.count; k++){ v.fromBufferAttribute(pa, k).applyMatrix4(m.matrixWorld).applyMatrix4(inv); pts.push([v.x, -v.z]); } });
+        H.push({ i, h: hull2(pts), c: [g.position.x, -g.position.z], cup: g.userData.cup }); });
+      const overlaps = [], outside = []; let minGap = 1e9;
+      for (let i = 0; i < H.length; i++){ if (H[i].h.some(q => !inside(lim, q[0], q[1]))) outside.push([H[i].i, H[i].h.filter(q => !inside(lim, q[0], q[1])).map(q => q.map(x => +x.toFixed(2))).slice(0, 2), slots[H[i].i].x, slots[H[i].i].y]);
+        for (let j = i + 1; j < H.length; j++){ const gp = polyGap(H[i].h, H[j].h); minGap = Math.min(minGap, gp); if (gp < -.004) overlaps.push([H[i].i, H[j].i, +gp.toFixed(3)]); } }
+      const cupOver = []; slotG.forEach((g, i) => slotG.forEach((g2, j) => { if (j > i && Math.hypot(g.position.x - g2.position.x, g.position.z - g2.position.z) < (slots[i].cr + slots[j].cr) * .99) cupOver.push([i, j]); }));
+      return { n: H.length, overlaps, outside, cupOver, minGap: +minGap.toFixed(3) };
+    },
     ready: () => slotG.length > 0 && slotG.every(g => g.userData.ready),
     get cap(){ return cap; },
     _layout: () => slotG.map(g => ({ x: +g.position.x.toFixed(2), z: +g.position.z.toFixed(2), rot: +g.rotation.y.toFixed(2), cup: !!g.userData.cup, filled: !!g.userData.want, mesh: !!g.userData.berry && g.userData.berry.children.length > 0, tris: g.userData.berry ? g.userData.berry.children.reduce((n, m) => n + m.geometry.index.count / 3, 0) : 0, up: g.userData.berry ? +(() => { const q = new THREE.Vector3(0, 0, 1).applyQuaternion(g.userData.berry.getWorldQuaternion(new THREE.Quaternion())); return q.y; })().toFixed(2) : null })) };
