@@ -9,9 +9,9 @@ export const BOXES = {
   kraft20:   { name: 'Крафт с окном 20×12', shape: 'rect',  w: 2.6,   d: 1.56,  h: .52,  lidH: .27, out: '#c39a6b', inn: '#d6b487', lidC: '#c89f70', lid: 'lift', lidWin: .74, rough: .93 },
   kraft10:   { name: 'Мини крафт с окном',  shape: 'rect',  w: 1.3,   d: 1.04,  h: .455, lidH: .1,  out: '#c39a6b', inn: '#ecdcc3', innRough: .42, lidC: '#c89f70', lid: 'hinge', win: true, winK: .66, rough: .93 },
   goldheart: { name: 'Золотое сердце',      shape: 'heart', w: 2.795, d: 2.6,   h: .325, lidH: .33, lidRaise: .31, out: '#d2a64e', inn: '#e0b65a', metal: true, lid: 'lift', clearLid: true },
-  redL:      { name: 'Красное сердце L',    shape: 'heart', w: 2.73,  d: 2.47,  h: 1.17, lidH: .34, out: '#c3141c', inn: '#d42a31', lidC: '#c7161e', lid: 'lift', rough: .9 },
-  redM:      { name: 'Красное сердце M',    shape: 'heart', w: 2.34,  d: 2.21,  h: .975, lidH: .3,  out: '#c3141c', inn: '#d42a31', lidC: '#c7161e', lid: 'lift', rough: .9 },
-  redS:      { name: 'Красное сердце S',    shape: 'heart', w: 2.015, d: 1.82,  h: .78,  lidH: .26, out: '#c3141c', inn: '#d42a31', lidC: '#c7161e', lid: 'lift', rough: .9 }
+  redL:      { name: 'Красное сердце L',    shape: 'heart', w: 2.73,  d: 2.47,  h: .74,  lidH: .22, out: '#c3141c', inn: '#d42a31', lidC: '#c7161e', lid: 'lift', rough: .9 },
+  redM:      { name: 'Красное сердце M',    shape: 'heart', w: 2.34,  d: 2.21,  h: .64,  lidH: .2,  out: '#c3141c', inn: '#d42a31', lidC: '#c7161e', lid: 'lift', rough: .9 },
+  redS:      { name: 'Красное сердце S',    shape: 'heart', w: 2.015, d: 1.82,  h: .53,  lidH: .18, out: '#c3141c', inn: '#d42a31', lidC: '#c7161e', lid: 'lift', rough: .9 }
 };
 
 Object.keys(BOXES).forEach(k => { BOXES[k].id = k; });
@@ -501,7 +501,8 @@ export function createViewer(canvas, opts = {}){
     if (!drag){ rotY += rotV * dt; rotV *= Math.exp(-3 * dt); if (Tm - lastInput > 2.5){ rotY += dt * .22; } if (Tm - lastInput > 2.5) tiltX *= Math.exp(-1.2 * dt); }
     root.rotation.y = rotY; root.rotation.x = tiltX;
     if (Math.abs(lidT - lidOpen) > .001){ lidT += Math.sign(lidOpen - lidT) * Math.min(Math.abs(lidOpen - lidT), rdt * 1.4); } applyLid();
-    const showB = box && (box.B.win || box.B.clearLid || box.B.lidWin || lidT > .32); slotG.forEach(g => { g.visible = showB; });
+    // v15: berries stay in the scene while the lid closes; an opaque lid hides them by depth, windows and clear lids show them
+    slotG.forEach(g => { g.visible = true; });
     swap = Math.min(1, swap + dt * 2.5); const sc = .9 + .1 * (1 - Math.pow(1 - swap, 3)); root.scale.setScalar(sc);
     let moving = false; const pulse = .45 + .35 * Math.sin(Tm * 3.2);
     slotG.forEach(g => { const o = g.userData.berry, empty = !g.userData.want;
@@ -514,10 +515,9 @@ export function createViewer(canvas, opts = {}){
   function start(){ if (!running){ running = true; tPrev = 0; requestAnimationFrame(frame); } }
   function stop(){ running = false; }
   fit();
-  return { setBox, setItems, toggleLid, start, stop, get lidOpen(){ return !!lidOpen; }, get boxId(){ return boxId; }, renderer, scene, cam, _state: () => ({ box: boxId, cap, berries: slotG.filter(g => g.userData.want).length, lid: lidT, rotY, tilt: tiltX }) ,
+  return { setBox, setItems, toggleLid, start, stop, get lidOpen(){ return !!lidOpen; }, get boxId(){ return boxId; }, renderer, scene, cam, _state: () => ({ box: boxId, cap, berries: slotG.filter(g => g.userData.want).length, shown: slotG.filter(g => g.userData.want && g.visible && g.userData.berry && g.userData.berry.visible !== false).length, lid: lidT, rotY, tilt: tiltX }) ,
     tick(dt, r, tilt){ running = false; rotY = r; rotV = 0; tiltX = tilt || 0; lastInput = Tm; update(dt); },   // deterministic stepping (offline demo recording)
-    pose(r, lid, tilt){ rotY = r; rotV = 0; tiltX = tilt || 0; root.rotation.set(tiltX, r, 0); if (lid !== undefined){ lidOpen = lidT = lid; applyLid(); } const showB = box && (box.B.win || box.B.clearLid || box.B.lidWin || lidT > .32);
-      slotG.forEach(g => { g.visible = showB; const o = g.userData.berry; if (o){ o.position.y = o.userData.rest; o.userData.drop = false; } g.userData.ring.material.opacity = .7; }); lastInput = Tm + 1e6; root.updateMatrixWorld(true); renderer.render(scene, cam); },
+    pose(r, lid, tilt){ rotY = r; rotV = 0; tiltX = tilt || 0; root.rotation.set(tiltX, r, 0); if (lid !== undefined){ lidOpen = lidT = lid; applyLid(); }       slotG.forEach(g => { g.visible = true; const o = g.userData.berry; if (o){ o.position.y = o.userData.rest; o.userData.drop = false; } g.userData.ring.material.opacity = .7; }); lastInput = Tm + 1e6; root.updateMatrixWorld(true); renderer.render(scene, cam); },
     _cal(){ root.updateMatrixWorld(true); const inv = root.matrixWorld.clone().invert(), v = new THREE.Vector3(), out = [];
       slotG.forEach((g, i) => { const o = g.userData.berry; if (!o || i > 3) return; const q = slots[i], ux = Math.sin(q.th), uy = Math.cos(q.th); let a0 = 1e9, a1 = -1e9, c0 = 1e9, c1 = -1e9;
         o.traverse(m => { if (!m.isMesh) return; const pa = m.geometry.attributes.position; for (let k = 0; k < pa.count; k++){ v.fromBufferAttribute(pa, k).applyMatrix4(m.matrixWorld).applyMatrix4(inv); const x = v.x - q.x, y = -v.z - q.y, al = x * ux + y * uy, cr = x * uy - y * ux; a0 = Math.min(a0, al); a1 = Math.max(a1, al); c0 = Math.min(c0, cr); c1 = Math.max(c1, cr); } });
@@ -537,7 +537,7 @@ export function createViewer(canvas, opts = {}){
         for (let j = i + 1; j < H.length; j++){ const gp = polyGap(H[i].h, H[j].h); minGap = Math.min(minGap, gp); if (gp < -.004) overlaps.push([H[i].i, H[j].i, +gp.toFixed(3)]); } }
       const cupOver = []; slotG.forEach((g, i) => slotG.forEach((g2, j) => { if (j > i && Math.hypot(g.position.x - g2.position.x, g.position.z - g2.position.z) < (slots[i].cr + slots[j].cr) * .99) cupOver.push([i, j]); }));
       const lidY = box.B.h + (box.B.lidRaise || 0) + (box.B.win ? .012 : .02);
-      return { n: H.length, overlaps, outside, leafOut: [...new Set(leafOut)], cupOver, minGap: +minGap.toFixed(3), top: +top.toFixed(3), lidY: +lidY.toFixed(3), clearance: +(lidY - top).toFixed(3) };
+      return { h: box.B.h, lidH: box.B.lidH, n: H.length, overlaps, outside, leafOut: [...new Set(leafOut)], cupOver, minGap: +minGap.toFixed(3), top: +top.toFixed(3), lidY: +lidY.toFixed(3), clearance: +(lidY - top).toFixed(3) };
     },
     ready: () => slotG.length > 0 && slotG.every(g => g.userData.ready),
     get cap(){ return cap; },
