@@ -4,13 +4,14 @@ import { RoomEnvironment } from './RoomEnvironment.js';
 import { loadBerry, makeBerry } from './berry3d.js';
 const MESH = (id) => new URL('../berries/' + id + '.glb', import.meta.url).href;
 
+// real boxes (1 cm = 0.13 units); sizes from the shop photos
 export const BOXES = {
-  window:     { name: 'Белая с окошком',  shape: 'rect',    w: 2.5, d: 2.5, h: .7, tissueC: '#f4b3c9', lidH: .1,  out: '#f6f5f2', inn: '#fbfaf7', lidC: '#f7f6f3', lid: 'hinge', win: true },
-  whitebox:   { name: 'Белая классика',   shape: 'rect',    w: 2.5, d: 2.5, h: .42, tissueC: '#f4b3c9', lidH: .42, out: '#f8f7f4', inn: '#fdfcfa', lidC: '#f9f8f5', lid: 'lift' },
-  round:      { name: 'Круглая шляпная',  shape: 'circle',  w: 2.5, d: 2.5, h: .8, tissueC: '#8d6450', tissueRise: 1.22, pearls: true, lidH: .3,  out: '#e8dccb', inn: '#efe5d7', lidC: '#eadfcf', lid: 'lift' },
-  oval:       { name: 'Розовая овальная', shape: 'ellipse', w: 3.0, d: 2.0, h: .72, tissueC: '#f7d3de', tissueRise: 1.05, lidH: .3,  out: '#f3a7b9', inn: '#f7c3cf', lidC: '#f2a3b6', lid: 'lift', ribbon: true, pattern: true },
-  pinkheart:  { name: 'Розовое сердце',   shape: 'heart',   w: 2.8, d: 2.5, h: .62, tissueC: '#f9d7e3', lidH: .3,  out: '#ec5f97', inn: '#f39abb', lidC: '#ee6a9f', lid: 'lift' },
-  whiteheart: { name: 'Белое сердце',     shape: 'heart',   w: 2.8, d: 2.5, h: .62, tissueC: '#f4b3c9', lidH: .3,  out: '#f7f6f4', inn: '#fbfbfa', lidC: '#f8f7f5', lid: 'lift', tissue: true }
+  kraft20:   { name: 'Крафт с окном 20×12', shape: 'rect',  w: 2.6,   d: 1.56,  h: .52,  lidH: .27, out: '#c39a6b', inn: '#d6b487', lidC: '#c89f70', lid: 'lift', lidWin: .74, rough: .93 },
+  kraft10:   { name: 'Мини крафт с окном',  shape: 'rect',  w: 1.3,   d: 1.04,  h: .455, lidH: .1,  out: '#c39a6b', inn: '#ecdcc3', innRough: .42, lidC: '#c89f70', lid: 'hinge', win: true, winK: .66, rough: .93 },
+  goldheart: { name: 'Золотое сердце',      shape: 'heart', w: 2.795, d: 2.6,   h: .325, lidH: .33, lidRaise: .31, out: '#d2a64e', inn: '#e0b65a', metal: true, lid: 'lift', clearLid: true },
+  redL:      { name: 'Красное сердце L',    shape: 'heart', w: 2.73,  d: 2.47,  h: 1.17, lidH: .34, out: '#c3141c', inn: '#d42a31', lidC: '#c7161e', lid: 'lift', rough: .9 },
+  redM:      { name: 'Красное сердце M',    shape: 'heart', w: 2.34,  d: 2.21,  h: .975, lidH: .3,  out: '#c3141c', inn: '#d42a31', lidC: '#c7161e', lid: 'lift', rough: .9 },
+  redS:      { name: 'Красное сердце S',    shape: 'heart', w: 2.015, d: 1.82,  h: .78,  lidH: .26, out: '#c3141c', inn: '#d42a31', lidC: '#c7161e', lid: 'lift', rough: .9 }
 };
 
 Object.keys(BOXES).forEach(k => { BOXES[k].id = k; });
@@ -92,7 +93,8 @@ const CUPB = new THREE.CircleGeometry(.76, 48).rotateX(-Math.PI / 2);
 function buildBox(B){
   const g = new THREE.Group(), T = .04;
   const outer = outline(B, 0), inner = outline(B, -T);
-  const outM = paper(B.out), inM = paper(B.inn, .92);
+  const gold = (c, r) => new THREE.MeshStandardMaterial({ color: c, metalness: .88, roughness: r, envMapIntensity: 1.35 });
+  const outM = B.metal ? gold(B.out, .3) : paper(B.out, B.rough || .88), inM = B.metal ? gold(B.inn, .26) : paper(B.inn, B.innRough || .92);
   const wall = new THREE.Mesh(extrude(toShape(outer, inner), B.h), [outM, outM]); wall.castShadow = true; wall.receiveShadow = true; g.add(wall);
   // inner face colour: a thin inner liner
   const liner = new THREE.Mesh(extrude(toShape(outline(B, -T * .98), outline(B, -T - .004)), B.h - .01, 0), inM); liner.receiveShadow = true; g.add(liner);
@@ -106,12 +108,13 @@ function buildBox(B){
   // lid
   const lid = new THREE.Group(), lidIn = new THREE.Group(); lid.add(lidIn);
   const lo = outline(B, .03), li = outline(B, .03 - T);
-  const lidM = paper(B.lidC), lidInM = paper(B.inn, .92);
+  const clearM = () => new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: .04, metalness: 0, transparent: true, opacity: .13, envMapIntensity: 1.8, clearcoat: 1, clearcoatRoughness: .04, depthWrite: false, side: THREE.DoubleSide });
+  const lidM = B.clearLid ? clearM() : paper(B.lidC, B.rough || .88), lidInM = B.clearLid ? lidM : paper(B.inn, .92);
   if (B.win){
     // hinged flat lid with a clear window and a short front flap
-    const hole = outline({ ...B, w: B.w * .62, d: B.d * .62, shape: 'rect' }, 0);
+    const wk = B.winK || .62, hole = outline({ ...B, w: B.w * wk, d: B.d * wk, shape: 'rect' }, 0);
     const top = new THREE.Mesh(extrude(toShape(lo, hole), .025, .006), lidM); top.castShadow = true; lidIn.add(top);
-    const pane = new THREE.Mesh(flat(toShape(outline({ ...B, w: B.w * .64, d: B.d * .64, shape: 'rect' }, 0))), new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: .05, metalness: 0, transparent: true, opacity: .16, envMapIntensity: 1.6, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false }));
+    const pane = new THREE.Mesh(flat(toShape(outline({ ...B, w: B.w * (wk + .02), d: B.d * (wk + .02), shape: 'rect' }, 0))), new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: .05, metalness: 0, transparent: true, opacity: .16, envMapIntensity: 1.6, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false }));
     pane.position.y = .012; lidIn.add(pane);
     const flap = new THREE.Mesh(new THREE.BoxGeometry(B.w + .06, B.lidH, .02), lidM); flap.position.set(0, -B.lidH / 2, B.d / 2 + .03); flap.castShadow = true; lidIn.add(flap);
     const sideL = new THREE.Mesh(new THREE.BoxGeometry(.02, B.lidH * .8, B.d * .9), lidM); sideL.position.set(-B.w / 2 - .03, -B.lidH * .4, 0); lidIn.add(sideL);
@@ -122,10 +125,17 @@ function buildBox(B){
   } else {
     const rim = new THREE.Mesh(extrude(toShape(lo, li), B.lidH, .01), [lidM, lidM]); rim.castShadow = true; rim.position.y = -B.lidH; lidIn.add(rim);
     const capM = B.pattern ? new THREE.MeshStandardMaterial({ map: patternTex(), roughness: .85, envMapIntensity: .55 }) : lidM;
-    const cap = new THREE.Mesh(extrude(toShape(lo), .03, .012), [capM, lidM]); cap.castShadow = true; lidIn.add(cap);
-    const under = new THREE.Mesh(flat(toShape(li)), lidInM); under.rotation.x = Math.PI; under.position.y = -.002; lidIn.add(under);
+    if (B.lidWin){                                     // catering box: the lid has a big clear window
+      const hole = outline({ ...B, w: B.w * B.lidWin, d: B.d * (1 - (1 - B.lidWin) * B.w / B.d), shape: 'rect' }, 0);
+      const cap = new THREE.Mesh(extrude(toShape(lo, hole), .022, .006), [capM, lidM]); cap.castShadow = true; lidIn.add(cap);
+      const pane = new THREE.Mesh(flat(toShape(outline({ ...B, w: B.w * B.lidWin + .04, d: B.d * (1 - (1 - B.lidWin) * B.w / B.d) + .04, shape: 'rect' }, 0))), clearM()); pane.position.y = .01; lidIn.add(pane);
+    } else {
+      const cap = new THREE.Mesh(extrude(toShape(lo), .03, .012), [capM, lidM]); cap.castShadow = !B.clearLid; lidIn.add(cap);
+      if (!B.clearLid){ const under = new THREE.Mesh(flat(toShape(li)), lidInM); under.rotation.x = Math.PI; under.position.y = -.002; lidIn.add(under); }
+    }
+    if (B.clearLid) rim.castShadow = false;
     if (B.ribbon){ const lb = new THREE.Mesh(extrude(toShape(outline(B, .044), outline(B, .028)), .05, .004), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .32, envMapIntensity: 1 })); lb.position.y = -B.lidH + .01; lidIn.add(lb); }
-    lid.position.set(0, B.h + .02, 0);
+    lid.position.set(0, B.h + .02 + (B.lidRaise || 0), 0);
   }
   g.add(lid);
   return { group: g, lid, B };
@@ -330,7 +340,7 @@ const LAY = {
   oval: { type: 'rows', a: 1.15, Lmax: 1.1, fan: .12 }, round: { type: 'rings', a: 1.0, Lmax: 1.1 }
 };
 const FIT = {"cubes":1,"dark":1,"milk":1,"milkcoco":0.963,"milkstripes":0.972,"pink":1,"pinkcoco":0.881,"white":0.979,"whitecoco":0.945,"whiteplain":0.976,"whitestripes":1};      // per-flavour scale: the widest decorations (coconut) are a touch smaller so every flavour shares one footprint
-const PRE = {"window:12":[{"x":-0.8372,"y":0.8117,"th":0,"a":1.456,"roll":0.048,"L":0.6715,"cr":0.242},{"x":-0.2791,"y":0.8117,"th":0,"a":1.464,"roll":0.042,"L":0.6715,"cr":0.242},{"x":0.2791,"y":0.8117,"th":0,"a":1.453,"roll":0.032,"L":0.6715,"cr":0.242},{"x":0.8372,"y":0.8117,"th":0,"a":1.474,"roll":0.045,"L":0.6715,"cr":0.242},{"x":-0.8372,"y":0.0075,"th":0,"a":1.471,"roll":0.025,"L":0.6715,"cr":0.242},{"x":-0.2791,"y":0.0075,"th":0,"a":1.466,"roll":0.015,"L":0.6715,"cr":0.242},{"x":0.2791,"y":0.0075,"th":0,"a":1.472,"roll":-0.029,"L":0.6715,"cr":0.242},{"x":0.8372,"y":0.0075,"th":0,"a":1.462,"roll":0.044,"L":0.6715,"cr":0.242},{"x":-0.8372,"y":-0.7967,"th":0,"a":1.457,"roll":-0.038,"L":0.6715,"cr":0.242},{"x":-0.2791,"y":-0.7967,"th":0,"a":1.435,"roll":0.033,"L":0.6715,"cr":0.242},{"x":0.2791,"y":-0.7967,"th":0,"a":1.472,"roll":-0.033,"L":0.6715,"cr":0.242},{"x":0.8372,"y":-0.7967,"th":0,"a":1.431,"roll":-0.043,"L":0.6715,"cr":0.242}],"whitebox:12":[{"x":-0.8372,"y":0.8117,"th":0,"a":1.456,"roll":0.048,"L":0.6715,"cr":0.242},{"x":-0.2791,"y":0.8117,"th":0,"a":1.464,"roll":0.042,"L":0.6715,"cr":0.242},{"x":0.2791,"y":0.8117,"th":0,"a":1.453,"roll":0.032,"L":0.6715,"cr":0.242},{"x":0.8372,"y":0.8117,"th":0,"a":1.474,"roll":0.045,"L":0.6715,"cr":0.242},{"x":-0.8372,"y":0.0075,"th":0,"a":1.471,"roll":0.025,"L":0.6715,"cr":0.242},{"x":-0.2791,"y":0.0075,"th":0,"a":1.466,"roll":0.015,"L":0.6715,"cr":0.242},{"x":0.2791,"y":0.0075,"th":0,"a":1.472,"roll":-0.029,"L":0.6715,"cr":0.242},{"x":0.8372,"y":0.0075,"th":0,"a":1.462,"roll":0.044,"L":0.6715,"cr":0.242},{"x":-0.8372,"y":-0.7967,"th":0,"a":1.457,"roll":-0.038,"L":0.6715,"cr":0.242},{"x":-0.2791,"y":-0.7967,"th":0,"a":1.435,"roll":0.033,"L":0.6715,"cr":0.242},{"x":0.2791,"y":-0.7967,"th":0,"a":1.472,"roll":-0.033,"L":0.6715,"cr":0.242},{"x":0.8372,"y":-0.7967,"th":0,"a":1.431,"roll":-0.043,"L":0.6715,"cr":0.242}],"whiteheart:12":[{"x":-0.7556,"y":0.8598,"th":-0.2884,"a":1.474,"roll":0.045,"L":0.5325,"cr":0.192},{"x":0.7556,"y":0.8598,"th":0.2884,"a":1.453,"roll":0.032,"L":0.5325,"cr":0.192},{"x":-0.2298,"y":0.5935,"th":-0.3969,"a":1.464,"roll":0.042,"L":0.5325,"cr":0.192},{"x":0.2298,"y":0.5935,"th":0.3969,"a":1.456,"roll":0.048,"L":0.5325,"cr":0.192},{"x":-1.0918,"y":0.3905,"th":-0.1345,"a":1.466,"roll":0.015,"L":0.5325,"cr":0.192},{"x":1.0918,"y":0.3905,"th":0.1345,"a":1.471,"roll":0.025,"L":0.5325,"cr":0.192},{"x":-0.6409,"y":0.2304,"th":0.8128,"a":1.462,"roll":0.044,"L":0.5325,"cr":0.192},{"x":0.6409,"y":0.2304,"th":-0.8128,"a":1.472,"roll":-0.029,"L":0.5325,"cr":0.192},{"x":0,"y":-0.0358,"th":0,"a":1.472,"roll":-0.033,"L":0.5325,"cr":0.192},{"x":-0.4424,"y":-0.2824,"th":-0.3418,"a":1.435,"roll":0.033,"L":0.5325,"cr":0.192},{"x":0.4424,"y":-0.2824,"th":0.3418,"a":1.457,"roll":-0.038,"L":0.5325,"cr":0.192},{"x":0,"y":-0.6762,"th":0,"a":1.431,"roll":-0.043,"L":0.5325,"cr":0.192}],"pinkheart:12":[{"x":-0.7556,"y":0.8598,"th":-0.2884,"a":1.474,"roll":0.045,"L":0.5325,"cr":0.192},{"x":0.7556,"y":0.8598,"th":0.2884,"a":1.453,"roll":0.032,"L":0.5325,"cr":0.192},{"x":-0.2298,"y":0.5935,"th":-0.3969,"a":1.464,"roll":0.042,"L":0.5325,"cr":0.192},{"x":0.2298,"y":0.5935,"th":0.3969,"a":1.456,"roll":0.048,"L":0.5325,"cr":0.192},{"x":-1.0918,"y":0.3905,"th":-0.1345,"a":1.466,"roll":0.015,"L":0.5325,"cr":0.192},{"x":1.0918,"y":0.3905,"th":0.1345,"a":1.471,"roll":0.025,"L":0.5325,"cr":0.192},{"x":-0.6409,"y":0.2304,"th":0.8128,"a":1.462,"roll":0.044,"L":0.5325,"cr":0.192},{"x":0.6409,"y":0.2304,"th":-0.8128,"a":1.472,"roll":-0.029,"L":0.5325,"cr":0.192},{"x":0,"y":-0.0358,"th":0,"a":1.472,"roll":-0.033,"L":0.5325,"cr":0.192},{"x":-0.4424,"y":-0.2824,"th":-0.3418,"a":1.435,"roll":0.033,"L":0.5325,"cr":0.192},{"x":0.4424,"y":-0.2824,"th":0.3418,"a":1.457,"roll":-0.038,"L":0.5325,"cr":0.192},{"x":0,"y":-0.6762,"th":0,"a":1.431,"roll":-0.043,"L":0.5325,"cr":0.192}],"round:10":[{"x":0,"y":0.81,"th":0,"a":1.464,"roll":0.042,"L":0.6486,"cr":0.233},{"x":-0.5207,"y":0.6205,"th":5.5851,"a":1.435,"roll":0.033,"L":0.6486,"cr":0.233},{"x":0.5207,"y":0.6205,"th":0.6981,"a":1.453,"roll":0.032,"L":0.6486,"cr":0.233},{"x":-0.7977,"y":0.1407,"th":4.8869,"a":1.457,"roll":-0.038,"L":0.6486,"cr":0.233},{"x":0.7977,"y":0.1407,"th":1.3963,"a":1.474,"roll":0.045,"L":0.6486,"cr":0.233},{"x":0,"y":0,"th":0,"a":0.506,"roll":0.048,"L":0.6486,"cr":0.233},{"x":-0.7015,"y":-0.405,"th":4.1888,"a":1.462,"roll":0.044,"L":0.6486,"cr":0.233},{"x":0.7015,"y":-0.405,"th":2.0944,"a":1.471,"roll":0.025,"L":0.6486,"cr":0.233},{"x":-0.277,"y":-0.7612,"th":3.4907,"a":1.472,"roll":-0.029,"L":0.6486,"cr":0.233},{"x":0.277,"y":-0.7612,"th":2.7925,"a":1.466,"roll":0.015,"L":0.6486,"cr":0.233}],"oval:12":[{"x":0,"y":0.6114,"th":0,"a":1.322,"roll":-0.033,"L":0.5556,"cr":0.2},{"x":-0.4702,"y":0.5345,"th":-0.6392,"a":1.314,"roll":0.042,"L":0.5556,"cr":0.2},{"x":0.4702,"y":0.5345,"th":0.6392,"a":1.306,"roll":0.048,"L":0.5556,"cr":0.2},{"x":-0.898,"y":0.3419,"th":-0.639,"a":1.324,"roll":0.045,"L":0.5556,"cr":0.2},{"x":0.898,"y":0.3419,"th":0.639,"a":1.303,"roll":0.032,"L":0.5556,"cr":0.2},{"x":-0.3949,"y":-0.1149,"th":0.0332,"a":1.316,"roll":0.015,"L":0.5556,"cr":0.2},{"x":0.3949,"y":-0.1149,"th":-0.0332,"a":1.321,"roll":0.025,"L":0.5556,"cr":0.2},{"x":-1.1633,"y":-0.1956,"th":-0.2432,"a":1.312,"roll":0.044,"L":0.5556,"cr":0.2},{"x":1.1633,"y":-0.1956,"th":0.2432,"a":1.322,"roll":-0.029,"L":0.5556,"cr":0.2},{"x":-0.656,"y":-0.5966,"th":-0.8565,"a":1.285,"roll":0.033,"L":0.5556,"cr":0.2},{"x":0.656,"y":-0.5966,"th":0.8565,"a":1.307,"roll":-0.038,"L":0.5556,"cr":0.2},{"x":0,"y":-0.5983,"th":0,"a":1.281,"roll":-0.043,"L":0.5556,"cr":0.2}]};      // v12: solved offline on the real berry footprints (max berry size, no overlap); the runtime solver only runs for capacities not listed here
+const PRE = {"kraft20:12":[{"x":0.932,"y":0.509,"th":-1.6329,"a":1.474,"roll":0.045,"L":0.5281,"cr":0.19},{"x":-0.319,"y":0.5069,"th":-1.6906,"a":1.464,"roll":0.042,"L":0.5281,"cr":0.19},{"x":0.3036,"y":0.3733,"th":-1.4494,"a":1.453,"roll":0.032,"L":0.5281,"cr":0.19},{"x":-0.9439,"y":0.3698,"th":-1.5683,"a":1.456,"roll":0.048,"L":0.5281,"cr":0.19},{"x":0.932,"y":0.0681,"th":-1.633,"a":1.462,"roll":0.044,"L":0.5281,"cr":0.19},{"x":-0.3165,"y":0.0676,"th":-1.6922,"a":1.466,"roll":0.015,"L":0.5281,"cr":0.19},{"x":0.3036,"y":-0.0676,"th":-1.4494,"a":1.472,"roll":-0.029,"L":0.5281,"cr":0.19},{"x":-0.9414,"y":-0.0693,"th":-1.572,"a":1.471,"roll":0.025,"L":0.5281,"cr":0.19},{"x":0.9308,"y":-0.3728,"th":-1.6342,"a":1.431,"roll":-0.043,"L":0.5281,"cr":0.19},{"x":-0.319,"y":-0.3733,"th":-1.6966,"a":1.435,"roll":0.033,"L":0.5281,"cr":0.19},{"x":-0.9439,"y":-0.5082,"th":-1.5682,"a":1.457,"roll":-0.038,"L":0.5281,"cr":0.19},{"x":0.3024,"y":-0.5082,"th":-1.451,"a":1.472,"roll":-0.033,"L":0.5281,"cr":0.19}],"kraft10:4":[{"x":-0.3025,"y":0.21,"th":-1.5708,"a":1.456,"roll":0.048,"L":0.4871,"cr":0.175},{"x":0.3025,"y":0.21,"th":-1.5708,"a":1.464,"roll":0.042,"L":0.4871,"cr":0.175},{"x":-0.3025,"y":-0.21,"th":-1.5708,"a":1.453,"roll":0.032,"L":0.4871,"cr":0.175},{"x":0.3025,"y":-0.21,"th":-1.5708,"a":1.474,"roll":0.045,"L":0.4871,"cr":0.175}],"goldheart:11":[{"x":0.6747,"y":0.9244,"th":0.066,"a":1.464,"roll":0.042,"L":0.5068,"cr":0.182},{"x":-0.7264,"y":0.797,"th":0.006,"a":1.435,"roll":0.033,"L":0.5068,"cr":0.182},{"x":0.0367,"y":0.4794,"th":-0.011,"a":1.471,"roll":0.025,"L":0.5068,"cr":0.182},{"x":0.5081,"y":0.3212,"th":0.086,"a":1.453,"roll":0.032,"L":0.5068,"cr":0.182},{"x":0.9502,"y":0.3192,"th":0,"a":1.456,"roll":0.048,"L":0.5068,"cr":0.182},{"x":-0.3754,"y":0.3047,"th":-0.1736,"a":1.462,"roll":0.044,"L":0.5068,"cr":0.182},{"x":-0.9475,"y":0.1932,"th":0,"a":1.472,"roll":-0.033,"L":0.5068,"cr":0.182},{"x":0.0385,"y":-0.1302,"th":-0.0099,"a":1.466,"roll":0.015,"L":0.5068,"cr":0.182},{"x":0.448,"y":-0.2972,"th":0.1029,"a":1.474,"roll":0.045,"L":0.5068,"cr":0.182},{"x":-0.4057,"y":-0.3076,"th":0.046,"a":1.457,"roll":-0.038,"L":0.5068,"cr":0.182},{"x":0.0041,"y":-0.7404,"th":0.072,"a":1.472,"roll":-0.029,"L":0.5068,"cr":0.182}],"redL:13":[{"x":-0.4971,"y":0.829,"th":0.1126,"a":1.457,"roll":-0.038,"L":0.4825,"cr":0.174},{"x":0.4306,"y":0.8013,"th":0.2791,"a":1.474,"roll":0.045,"L":0.4825,"cr":0.174},{"x":0.8897,"y":0.7543,"th":0.06,"a":1.456,"roll":0.048,"L":0.4825,"cr":0.174},{"x":-0.9079,"y":0.7307,"th":0,"a":1.431,"roll":-0.043,"L":0.4825,"cr":0.174},{"x":0.0755,"y":0.4253,"th":-0.1899,"a":1.472,"roll":-0.029,"L":0.4825,"cr":0.174},{"x":-0.3374,"y":0.2792,"th":-0.2966,"a":1.435,"roll":0.033,"L":0.4825,"cr":0.174},{"x":0.5244,"y":0.2428,"th":-0.2167,"a":1.471,"roll":0.025,"L":0.4825,"cr":0.174},{"x":0.9261,"y":0.1649,"th":0.1078,"a":1.464,"roll":0.042,"L":0.4825,"cr":0.174},{"x":-0.8247,"y":0.1413,"th":0,"a":1.467,"roll":0.045,"L":0.4825,"cr":0.174},{"x":-0.0156,"y":-0.1352,"th":0.2991,"a":1.462,"roll":0.044,"L":0.4825,"cr":0.174},{"x":-0.41,"y":-0.3066,"th":-0.0893,"a":1.472,"roll":-0.033,"L":0.4825,"cr":0.174},{"x":0.4223,"y":-0.3129,"th":0.2993,"a":1.453,"roll":0.032,"L":0.4825,"cr":0.174},{"x":-0.012,"y":-0.7088,"th":-0.0955,"a":1.466,"roll":0.015,"L":0.4825,"cr":0.174}],"redM:10":[{"x":0.577,"y":0.7601,"th":0.1032,"a":1.456,"roll":0.048,"L":0.4754,"cr":0.171},{"x":-0.6043,"y":0.7502,"th":-0.0931,"a":1.457,"roll":-0.038,"L":0.4754,"cr":0.171},{"x":-0.2796,"y":0.4457,"th":0.2999,"a":1.472,"roll":-0.029,"L":0.4754,"cr":0.171},{"x":0.2581,"y":0.4158,"th":-0.2819,"a":1.474,"roll":0.045,"L":0.4754,"cr":0.171},{"x":0.8895,"y":0.3403,"th":0.0932,"a":1.464,"roll":0.042,"L":0.4754,"cr":0.171},{"x":-0.8676,"y":0.2685,"th":-0.2521,"a":1.435,"roll":0.033,"L":0.4754,"cr":0.171},{"x":-0.0001,"y":-0.0225,"th":-0.2997,"a":1.471,"roll":0.025,"L":0.4754,"cr":0.171},{"x":0.5175,"y":-0.1064,"th":0.296,"a":1.453,"roll":0.032,"L":0.4754,"cr":0.171},{"x":-0.4508,"y":-0.1404,"th":-0.122,"a":1.462,"roll":0.044,"L":0.4754,"cr":0.171},{"x":0.0082,"y":-0.586,"th":0.109,"a":1.466,"roll":0.015,"L":0.4754,"cr":0.171}],"redS:7":[{"x":-0.4857,"y":0.5871,"th":-0.0452,"a":1.466,"roll":0.015,"L":0.4406,"cr":0.159},{"x":0.4611,"y":0.5846,"th":-0.0484,"a":1.456,"roll":0.048,"L":0.4406,"cr":0.159},{"x":0.0622,"y":0.2687,"th":0,"a":1.474,"roll":0.045,"L":0.4406,"cr":0.159},{"x":0.5265,"y":0.0547,"th":-0.0418,"a":1.464,"roll":0.042,"L":0.4406,"cr":0.159},{"x":-0.5434,"y":0.0514,"th":-0.05,"a":1.472,"roll":-0.029,"L":0.4406,"cr":0.159},{"x":-0.1936,"y":-0.2355,"th":0.047,"a":1.471,"roll":0.025,"L":0.4406,"cr":0.159},{"x":0.1725,"y":-0.2688,"th":0.0435,"a":1.453,"roll":0.032,"L":0.4406,"cr":0.159}]};      // v13: berry places copied from the layout photos (ref-v13), scaled to the real box sizes, grown to the largest size with no overlap
 export function layoutSlots(B, cap){
   if (PRE[B.id + ':' + cap]) return PRE[B.id + ':' + cap].map(q => ({ ...q, len: 0, wid: 0 }));
   const o = LAY[B.id] || LAY.window, run = (c) => o.type === 'rings' ? ringsLayout(B, c, o) : B.shape === 'rect' ? rowsLayout(B, c, o) : latticeLayout(B, c, o); let S = run(cap);
@@ -362,7 +372,7 @@ export function createViewer(canvas, opts = {}){
   const PITCH = 1.12;                                  // ~59° looking down, like a photo of an open gift box
   function fit(){
     const w = canvas.clientWidth || 300, h = canvas.clientHeight || 300; renderer.setSize(w, h, false); cam.aspect = w / h;
-    const B = box ? box.B : BOXES.pinkheart; let pts = [];
+    const B = box ? box.B : BOXES.redL; let pts = [];
     if (box){
       const keepT = lidT, keepR = rotY; lidT = 1; rotY = 0; applyLid(); root.updateMatrixWorld(true);
       const rr = root.rotation.y, rx = root.rotation.x, sc = root.scale.x; root.rotation.set(0, 0, 0); root.scale.setScalar(1); root.updateMatrixWorld(true);
@@ -468,7 +478,7 @@ export function createViewer(canvas, opts = {}){
       const oy = B.d * .47 + .04, oz = -(B.d * .5 + B.d * .19 + B.lidH * .9 + .06), arc = Math.sin(e * Math.PI) * .7;
       // once open, the lid stays behind the box from the viewer's side (it never swings in front of the berries)
       const wr = Math.atan2(Math.sin(rotY), Math.cos(rotY)), a = -wr * e;
-      box.lid.position.set(oz * e * Math.sin(a), (B.h + .02) * (1 - e) + oy * e + arc, oz * e * Math.cos(a));
+      box.lid.position.set(oz * e * Math.sin(a), (B.h + .02 + (B.lidRaise || 0)) * (1 - e) + oy * e + arc, oz * e * Math.cos(a));
       box.lid.rotation.order = 'YXZ'; box.lid.rotation.set(e * 1.18, a, 0);
     }
     dirty = 2;
@@ -491,7 +501,7 @@ export function createViewer(canvas, opts = {}){
     if (!drag){ rotY += rotV * dt; rotV *= Math.exp(-3 * dt); if (Tm - lastInput > 2.5){ rotY += dt * .22; } if (Tm - lastInput > 2.5) tiltX *= Math.exp(-1.2 * dt); }
     root.rotation.y = rotY; root.rotation.x = tiltX;
     if (Math.abs(lidT - lidOpen) > .001){ lidT += Math.sign(lidOpen - lidT) * Math.min(Math.abs(lidOpen - lidT), rdt * 1.4); } applyLid();
-    const showB = box && (box.B.win || lidT > .32); slotG.forEach(g => { g.visible = showB; });
+    const showB = box && (box.B.win || box.B.clearLid || box.B.lidWin || lidT > .32); slotG.forEach(g => { g.visible = showB; });
     swap = Math.min(1, swap + dt * 2.5); const sc = .9 + .1 * (1 - Math.pow(1 - swap, 3)); root.scale.setScalar(sc);
     let moving = false; const pulse = .45 + .35 * Math.sin(Tm * 3.2);
     slotG.forEach(g => { const o = g.userData.berry, empty = !g.userData.want;
@@ -506,7 +516,7 @@ export function createViewer(canvas, opts = {}){
   fit();
   return { setBox, setItems, toggleLid, start, stop, get lidOpen(){ return !!lidOpen; }, get boxId(){ return boxId; }, renderer, scene, cam, _state: () => ({ box: boxId, cap, berries: slotG.filter(g => g.userData.want).length, lid: lidT, rotY, tilt: tiltX }) ,
     tick(dt, r, tilt){ running = false; rotY = r; rotV = 0; tiltX = tilt || 0; lastInput = Tm; update(dt); },   // deterministic stepping (offline demo recording)
-    pose(r, lid, tilt){ rotY = r; rotV = 0; tiltX = tilt || 0; root.rotation.set(tiltX, r, 0); if (lid !== undefined){ lidOpen = lidT = lid; applyLid(); } const showB = box && (box.B.win || lidT > .32);
+    pose(r, lid, tilt){ rotY = r; rotV = 0; tiltX = tilt || 0; root.rotation.set(tiltX, r, 0); if (lid !== undefined){ lidOpen = lidT = lid; applyLid(); } const showB = box && (box.B.win || box.B.clearLid || box.B.lidWin || lidT > .32);
       slotG.forEach(g => { g.visible = showB; const o = g.userData.berry; if (o){ o.position.y = o.userData.rest; o.userData.drop = false; } g.userData.ring.material.opacity = .7; }); lastInput = Tm + 1e6; root.updateMatrixWorld(true); renderer.render(scene, cam); },
     _cal(){ root.updateMatrixWorld(true); const inv = root.matrixWorld.clone().invert(), v = new THREE.Vector3(), out = [];
       slotG.forEach((g, i) => { const o = g.userData.berry; if (!o || i > 3) return; const q = slots[i], ux = Math.sin(q.th), uy = Math.cos(q.th); let a0 = 1e9, a1 = -1e9, c0 = 1e9, c1 = -1e9;
