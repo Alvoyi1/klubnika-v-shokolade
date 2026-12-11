@@ -2,6 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-VBWYvFLEuCYlpj/vdT1M5sfYhzOaa1+4v9s1pn/okRs='; style-src 'unsafe-inline'; style-src-elem 'sha256-DFoGVOVdu1Fz7IHft3uoEzsmN/Z/XzBEJDYoi/1lvUI='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src blob:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ff3db8">
 <title>Клубника в шоколаде — ручной работы, Минск</title>
@@ -324,7 +326,7 @@ footer .copy{width:100%;font-size:12px;opacity:.6;border-top:1px solid rgba(255,
   <a class="lnk" href="#about">О нас</a>
   <a class="lnk" href="#delivery">Доставка</a>
   <a class="lnk" href="#contacts">Контакты</a>
-  <a class="btn btn-pink tglink" href="https://t.me/Alvoyil" target="_blank" rel="noopener" data-msg="Здравствуйте! Хочу заказать клубнику в шоколаде.">Заказать в Telegram</a>
+  <a class="btn btn-pink tglink" href="https://t.me/Alvoyil" target="_blank" rel="noopener noreferrer" data-msg="Здравствуйте! Хочу заказать клубнику в шоколаде.">Заказать в Telegram</a>
 </div>
 
 <main>
@@ -391,7 +393,7 @@ footer .copy{width:100%;font-size:12px;opacity:.6;border-top:1px solid rgba(255,
       <div class="step rv"><b>Напишите в Telegram</b><span>Нажмите «Добавить в набор», выберите коробку и отправьте набор в Telegram одной кнопкой.</span></div>
       <div class="step rv"><b>Согласуем детали</b><span>Сроки и способ получения уточним в переписке.</span></div>
     </div>
-    <div class="note2 rv"><a class="btn btn-pink tglink" href="https://t.me/Alvoyil" target="_blank" rel="noopener" data-msg="Здравствуйте! Подскажите, пожалуйста, условия доставки.">Уточнить доставку</a><span>Ответим в Telegram</span></div>
+    <div class="note2 rv"><a class="btn btn-pink tglink" href="https://t.me/Alvoyil" target="_blank" rel="noopener noreferrer" data-msg="Здравствуйте! Подскажите, пожалуйста, условия доставки.">Уточнить доставку</a><span>Ответим в Telegram</span></div>
   </div>
 </section>
 
@@ -400,8 +402,8 @@ footer .copy{width:100%;font-size:12px;opacity:.6;border-top:1px solid rgba(255,
     <div class="eyebrow rv">Контакты</div>
     <h2 class="t rv">Напишите нам</h2>
     <p class="lead rv">Расскажите, какую клубнику хотите — мы ответим в Telegram и всё согласуем.</p>
-    <a class="btn btn-solid big rv tglink" href="https://t.me/Alvoyil" target="_blank" rel="noopener" data-msg="Здравствуйте! Хочу заказать клубнику в шоколаде.">Написать в Telegram</a>
-    <a class="tg rv" href="https://t.me/Alvoyil" target="_blank" rel="noopener">@Alvoyil</a>
+    <a class="btn btn-solid big rv tglink" href="https://t.me/Alvoyil" target="_blank" rel="noopener noreferrer" data-msg="Здравствуйте! Хочу заказать клубнику в шоколаде.">Написать в Telegram</a>
+    <a class="tg rv" href="https://t.me/Alvoyil" target="_blank" rel="noopener noreferrer">@Alvoyil</a>
     <div class="city rv">Минск</div>
   </div>
 </section>
@@ -410,7 +412,7 @@ footer .copy{width:100%;font-size:12px;opacity:.6;border-top:1px solid rgba(255,
 <footer>
   <div class="wrap">
     <a class="brand" href="#hero" aria-label="Клубника в шоколаде — в начало"><svg viewBox="0 0 188.5 48" aria-hidden="true"><use href="#lg"/></svg></a>
-    <nav aria-label="Нижнее меню"><a href="#catalog">Ассортимент</a><a href="#about">О нас</a><a href="#delivery">Доставка</a><a href="#contacts">Контакты</a><a href="https://t.me/Alvoyil" target="_blank" rel="noopener">Telegram</a></nav>
+    <nav aria-label="Нижнее меню"><a href="#catalog">Ассортимент</a><a href="#about">О нас</a><a href="#delivery">Доставка</a><a href="#contacts">Контакты</a><a href="https://t.me/Alvoyil" target="_blank" rel="noopener noreferrer">Telegram</a></nav>
     <div class="copy"><span>© 2026 Клубника в шоколаде · Минск</span><a href="#hero" style="text-decoration:none">Наверх ↑</a></div>
   </div>
 </footer>
@@ -498,7 +500,7 @@ BERRIES.forEach(function(b, i){
   grid.appendChild(c); if (window.IntersectionObserver && io) io.observe(c);
 });
 (function(){ var c = document.createElement('article'); c.className = 'card cta rv';
-  c.innerHTML = '<div class="ph" aria-hidden="true"><svg viewBox="0 0 188.5 48" role="img" aria-label="Клубника в шоколаде"><use href="#lg"/></svg></div><h3>Не нашли свою?</h3><p>Напишите нам — подберём вкус или соберём набор под ваш повод.</p><div class="row"><a class="btn btn-pink sm" target="_blank" rel="noopener" href="' + tgLink('Здравствуйте! Хочу подобрать клубнику в шоколаде.') + '">Написать в Telegram</a></div>';
+  c.innerHTML = '<div class="ph" aria-hidden="true"><svg viewBox="0 0 188.5 48" role="img" aria-label="Клубника в шоколаде"><use href="#lg"/></svg></div><h3>Не нашли свою?</h3><p>Напишите нам — подберём вкус или соберём набор под ваш повод.</p><div class="row"><a class="btn btn-pink sm" target="_blank" rel="noopener noreferrer" href="' + tgLink('Здравствуйте! Хочу подобрать клубнику в шоколаде.') + '">Написать в Telegram</a></div>';
   grid.appendChild(c); if (window.IntersectionObserver && io) io.observe(c); })();
 var segEls = BERRIES.map(function(b){ return b.seg; }), tints = [$('#t1'), $('#t2'), $('#t3')];
 

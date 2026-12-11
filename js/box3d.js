@@ -415,7 +415,7 @@ export function createViewer(canvas, opts = {}){
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const RINGM = new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, depthWrite: false, opacity: .8, toneMapped: false });
   const meshes = {};                                   // flavour -> Promise<berry> (shared geometry + material)
-  function getMesh(id){ return meshes[id] || (meshes[id] = loadBerry(MESH(id)).catch(e => { console.warn('berry mesh', id, e); return null; })); }
+  function getMesh(id){ return meshes[id] || (meshes[id] = loadBerry(MESH(id)).catch(e => {  return null; })); }
   let slots = [], slotG = [], pearlsM = null, cap = 12;
   function buildSlots(){
     slotG.forEach(g => root.remove(g)); slotG = []; if (pearlsM){ root.remove(pearlsM); pearlsM = null; }

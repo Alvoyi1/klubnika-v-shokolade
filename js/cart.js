@@ -46,12 +46,12 @@
           '<div class="set-empty" id="setEmpty">Добавьте клубнику — она появится в коробке</div><div class="set-fill" id="setFill" aria-live="polite"><b id="fillN"></b><i><s id="fillBar"></s></i><span id="fillT"></span></div></div>' +
         '<div class="set-side">' +
           '<h3>Выберите коробку</h3><div class="boxes" id="boxList" role="radiogroup" aria-label="Коробка"></div>' +
-          '<a class="bx-custom" id="customBox" target="_blank" rel="noopener" href="' + TG + '"><i aria-hidden="true">✦</i><span><b>Коробка своей формы</b>Нужна другая форма или размер? Напишите нам — подберём коробку под ваш повод и количество ягод.</span><em aria-hidden="true">→</em></a>' +
+          '<a class="bx-custom" id="customBox" target="_blank" rel="noopener noreferrer" href="' + TG + '"><i aria-hidden="true">✦</i><span><b>Коробка своей формы</b>Нужна другая форма или размер? Напишите нам — подберём коробку под ваш повод и количество ягод.</span><em aria-hidden="true">→</em></a>' +
           '<h3>Клубника в наборе <b id="setCnt"></b></h3><p class="set-warn" id="setWarn" role="alert"></p><ul class="set-list" id="setList"></ul>' +
           '<div class="set-add" id="setAdd"></div>' +
           '<div class="set-sum none" id="setSum" aria-live="polite"></div>' +
-          '<p class="set-note">Цену коробки, сроки и доставку уточним в Telegram. Не нашли подходящую коробку? <a id="customBox2" target="_blank" rel="noopener" href="' + TG + '">Закажите коробку своей формы</a>.</p>' +
-          '<div class="set-cta"><a class="btn btn-solid" id="setSend" target="_blank" rel="noopener" href="' + TG + '">Отправить в Telegram</a><button class="btn btn-ghost2" type="button" id="setCopy">Скопировать заказ</button></div>' +
+          '<p class="set-note">Цену коробки, сроки и доставку уточним в Telegram. Не нашли подходящую коробку? <a id="customBox2" target="_blank" rel="noopener noreferrer" href="' + TG + '">Закажите коробку своей формы</a>.</p>' +
+          '<div class="set-cta"><a class="btn btn-solid" id="setSend" target="_blank" rel="noopener noreferrer" href="' + TG + '">Отправить в Telegram</a><button class="btn btn-ghost2" type="button" id="setCopy">Скопировать заказ</button></div>' +
         '</div>' +
       '</div>' +
     '</section>';
@@ -102,7 +102,7 @@
     var base = SCRIPT_SRC || (location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '') + 'js/cart.js');
     vP = import(new URL('box3d.js', base).href).then(function(M){
       viewer = M.createViewer($('#boxCv')); viewer.setBox(st.box, cap()); sync(false); $('#boxLd').classList.add('gone'); window.__box = viewer; window.__boxReady = true; return viewer;
-    }).catch(function(e){ $('#boxLd').innerHTML = 'Не удалось загрузить 3D — набор всё равно можно отправить'; console.warn(e); });
+    }).catch(function(e){ $('#boxLd').innerHTML = 'Не удалось загрузить 3D — набор всё равно можно отправить';  });
     return vP;
   }
   function sync(drop){ if (!viewer) return; viewer.setBox(st.box, cap()); viewer.setItems(KB.list.filter(function(b){ return st.items[b.id]; }).map(function(b){ return { id: b.id, qty: st.items[b.id], poster: b.poster, aspect: b.aspect, bx: b.bx }; }), drop); }
@@ -158,4 +158,5 @@
   });
   window.__cart = { open: open, close: close, add: add, cap: cap, CAP: CAP, total: total, state: function(){ return JSON.parse(JSON.stringify(st)); }, text: orderText, sums: sums, customText: customText, BOXES: BOXES };
   render();
+  if (/[?&]set=open(?:&|$)/.test(location.search)){ try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {} setTimeout(open, 0); }   // link from the 404 page: open the box builder
 })();
