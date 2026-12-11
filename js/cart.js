@@ -1,7 +1,7 @@
 /* «Собери набор»: cart (localStorage), add-to-set animation, drawer with the 3D box builder and Telegram order. */
 (function(){
   var KB = window.__KB; if (!KB) return;
-  var TG = 'https://t.me/Alvoyil', KEY = 'kvsh-set-v1', SCRIPT_SRC = document.currentScript && document.currentScript.src;
+  var TG = 'https://t.me/shokoklubnika', KEY = 'kvsh-set-v1', SCRIPT_SRC = document.currentScript && document.currentScript.src;
   // number of places in every box (editable): berries beyond this do not fit
   // number of places in every box (counted on the layout photos; editable): berries beyond this do not fit
   var CAP = { kraft20: 12, kraft10: 4, goldheart: 11, redL: 13, redM: 10, redS: 7 };
