@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-htvfn/wBa5Tkey6ku4QiHYr6n8Uj6Yr/fKwdVXsUz70='; style-src 'unsafe-inline'; style-src-elem 'sha256-DFoGVOVdu1Fz7IHft3uoEzsmN/Z/XzBEJDYoi/1lvUI='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-iFrqO8k4YDcjTjahf2vTvGUsiLyfRE7NfKrqIYbLRVU='; style-src 'unsafe-inline'; style-src-elem 'sha256-5SsoQO7ZYTKc+QPTwGe1+dCPbEN37r3ucBjLcwEeQ6g='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ff3db8">
@@ -106,13 +106,10 @@ canvas{display:block}
 .segs button b{display:block;width:16px;height:3px;border-radius:2px;background:rgba(58,13,36,.25);transition:background .4s,transform .4s var(--ease);transform-origin:50% 50%}
 .segs button.on{opacity:1}.segs button.on b{background:var(--cocoa);transform:scaleX(2.1)}
 .segs button:hover{opacity:1}
-.hint{font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;line-height:1.6;opacity:.8;max-width:260px}
 .down{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;text-decoration:none;margin-left:auto;padding:10px 0;white-space:nowrap}
 .down i{display:inline-flex;width:34px;height:34px;border:1.5px solid var(--cocoa);border-radius:50%;align-items:center;justify-content:center;animation:bob 1.8s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(4px)}}
 
-.thint{display:none;position:absolute;z-index:14;left:0;right:0;top:calc(var(--hh) + 6px);text-align:center;font-size:10px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--cocoa);opacity:.8;pointer-events:none;transition:opacity .6s}.thint.gone{opacity:0}
-@media (pointer:coarse){.thint{display:block}}
 /* ---------- loader ---------- */
 #loader{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:radial-gradient(70% 60% at 50% 42%,#ff6cc9,var(--pink) 70%);color:#fff;-webkit-clip-path:circle(150% at 50% 44%);clip-path:circle(150% at 50% 44%);transition:-webkit-clip-path 1s cubic-bezier(.7,0,.25,1),clip-path 1s cubic-bezier(.7,0,.25,1),visibility 0s 1s}
 #loader.done{-webkit-clip-path:circle(0% at 50% 44%);clip-path:circle(0% at 50% 44%);visibility:hidden;pointer-events:none}
@@ -264,7 +261,6 @@ footer .copy{width:100%;font-size:12px;opacity:.6;border-top:1px solid rgba(255,
 
 @media (min-width:2200px){#hdr{--hh:100px}.brand,#nav a.lnk,.foot,.cnt,.btn{zoom:1.5}.arrow{zoom:1.5}.sec{zoom:1.4}}
 @media (min-width:3000px){.brand,#nav a.lnk,.foot,.cnt,.btn{zoom:2}.arrow{zoom:2}.sec{zoom:1.9}#hdr{--hh:130px}}
-@media (max-width:1180px){.hint{display:none}}
 @media (max-width:1500px) and (min-aspect-ratio:1/1){#info{left:calc(clamp(14px,2.4vw,40px) + 66px);width:min(29vw,440px)}}
 @media (max-width:1100px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:1fr}.steps{grid-template-columns:1fr}}
 @media (max-width:860px){
@@ -277,7 +273,7 @@ footer .copy{width:100%;font-size:12px;opacity:.6;border-top:1px solid rgba(255,
   .names{height:188px}
   .nm h1,.nm h2{font-size:clamp(26px,7.4vw,40px)}.nm p{font-size:13.5px;max-width:30em}
   .cnt{margin-bottom:10px}
-  .hint,.down{display:none}
+  .down{display:none}
   .foot{bottom:max(14px,env(safe-area-inset-bottom));flex-direction:column;align-items:stretch;gap:10px}
   .segs{position:static;transform:none;justify-content:center}
   .segs button{padding:0 3px;height:30px}.segs button b{width:12px}.segs{gap:1px}
@@ -334,10 +330,9 @@ footer .copy{width:100%;font-size:12px;opacity:.6;border-top:1px solid rgba(255,
   <div class="tint" id="t1"></div><div class="tint" id="t2"></div><div class="tint" id="t3"></div>
   <canvas id="fx"></canvas>
   <div id="ring" aria-hidden="true"><svg viewBox="0 0 1000 1000"><defs><path id="circ" d="M500,500 m-430,0 a430,430 0 1,1 860,0 a430,430 0 1,1 -860,0"/></defs>
-    <text><textPath href="#circ">КЛУБНИКА В ШОКОЛАДЕ • РУЧНАЯ РАБОТА • БЕЛЬГИЙСКИЙ ШОКОЛАД • КЛУБНИКА В ШОКОЛАДЕ • РУЧНАЯ РАБОТА •</textPath></text></svg></div>
+    <text><textPath href="#circ">КЛУБНИКА В ШОКОЛАДЕ • РУЧНАЯ РАБОТА • КЛУБНИКА В ШОКОЛАДЕ • РУЧНАЯ РАБОТА • КЛУБНИКА В ШОКОЛАДЕ • РУЧНАЯ РАБОТА • </textPath></text></svg></div>
   <div id="word" aria-hidden="true"></div>
   <div id="car"></div>
-  <div class="thint" id="thint">Крутите клубнику пальцем ←→</div>
 
   <button class="arrow" id="prev" aria-label="Предыдущая клубника"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4l-8 8 8 8"/></svg></button>
   <button class="arrow" id="next" aria-label="Следующая клубника"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4l8 8-8 8"/></svg></button>
@@ -351,7 +346,6 @@ footer .copy{width:100%;font-size:12px;opacity:.6;border-top:1px solid rgba(255,
     </div>
   </div>
   <div class="foot">
-    <div class="hint" id="hint">Ведите курсор — клубника повернётся<br>Не трогайте — она закрутится сама</div>
     <div class="segs" id="segs" role="tablist" aria-label="Выбор клубники"></div>
     <a class="down" href="#catalog"><span>Ассортимент</span><i aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9l8 8 8-8"/></svg></i></a>
   </div>
@@ -372,11 +366,11 @@ footer .copy{width:100%;font-size:12px;opacity:.6;border-top:1px solid rgba(255,
     <div>
       <div class="eyebrow rv">О нас</div>
       <h2 class="t rv">Сладости, сделанные руками</h2>
-      <p class="lead rv">«Клубника &amp; Шоколад» — это свежая клубника, бельгийский шоколад и аккуратная ручная отделка. Мы делаем десерты в Минске и с удовольствием соберём набор под ваш повод.</p>
+      <p class="lead rv">«Клубника &amp; Шоколад» — это свежая клубника, шоколад и аккуратная ручная отделка. Мы делаем десерты в Минске и с удовольствием соберём набор под ваш повод.</p>
     </div>
     <div class="feat">
       <div class="rv"><b>Свежая ягода</b><span>Отбираем сочную клубнику для каждого заказа.</span></div>
-      <div class="rv"><b>Бельгийский шоколад</b><span>Белый, розовый и молочный — на любой вкус.</span></div>
+      <div class="rv"><b>Шоколад</b><span>Белый, розовый и молочный — на любой вкус.</span></div>
       <div class="rv"><b>Ручная работа</b><span>Каждую ягоду покрываем и украшаем вручную.</span></div>
       <div class="rv"><b>Под ваш повод</b><span>Подарок, праздник или просто для себя — подскажем, что выбрать.</span></div>
     </div>
@@ -628,7 +622,7 @@ hero.addEventListener('pointerdown', function(e){
   if (e.target.closest && e.target.closest('a,button')) return;
   var rc = activeRect(), onBerry = e.clientX > rc.left + rc.width * .05 && e.clientX < rc.right - rc.width * .05 && e.clientY > rc.top && e.clientY < rc.bottom;
   drag = { x: e.clientX, y: e.clientY, onBerry: onBerry, yaw0: yaw, tilt0: tx, id: e.pointerId, pt: e.pointerType, done: false }; movedDrag = false; poke();
-  if (onBerry){ if (e.pointerType !== 'mouse') $('#thint').classList.add('gone'); dragYaw = yaw; dragTilt = tx; hero.classList.add('grab'); if (e.pointerType !== 'mouse'){ M.touch = true; M.t = T; M.tyaw = yaw; M.ttilt = tx; } }
+  if (onBerry){ dragYaw = yaw; dragTilt = tx; hero.classList.add('grab'); if (e.pointerType !== 'mouse'){ M.touch = true; M.t = T; M.tyaw = yaw; M.ttilt = tx; } }
 });
 addEventListener('pointermove', function(e){
   if (!drag || e.pointerId !== drag.id) return;
@@ -1001,7 +995,6 @@ function drawParticles(t, dt){
   c1.globalAlpha = 1; c2.globalAlpha = 1;
 }
 
-if (!fine) $('#hint').textContent = 'Крутите клубнику пальцем ←→ — она повернётся';
 layout(); setActive(0, true); prog();
 requestAnimationFrame(frame);
 window.__ready = true;
