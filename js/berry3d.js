@@ -1,15 +1,17 @@
 // Loader for the reconstructed 3D berries (compact GLB: quantised mesh + WebP colour atlas).
 import * as THREE from './three.module.min.js';
 const cache = {};
+let maxAniso = 8;
+export function setMaxAnisotropy(n){ if (n > 0) maxAniso = Math.min(16, n); }
 export function berryMaterial(tex){
-  // the colour atlas already carries the studio shading of the hero photos, so most of it is emitted as-is (crisp, true colours);
-  // a darker diffuse + clear coat on top adds real 3D shading and glossy chocolate highlights from the scene lights
-  const m = new THREE.MeshStandardMaterial({ map: tex, color: new THREE.Color(.26, .26, .26), emissive: new THREE.Color(1, 1, 1), emissiveMap: tex, emissiveIntensity: .72,
-    roughness: .32, metalness: 0, envMapIntensity: .6 });
+  // Rich, vivid berry colours with crisp glossy chocolate highlights and zero milky wash-out
+  const m = new THREE.MeshStandardMaterial({ map: tex, color: new THREE.Color(.32, .32, .32), emissive: new THREE.Color(1, 1, 1), emissiveMap: tex, emissiveIntensity: .84,
+    roughness: .24, metalness: 0, envMapIntensity: .30 });
   m.toneMapped = false; return m;
 }
 export function leafMaterial(tex){
-  const m = new THREE.MeshStandardMaterial({ map: tex, color: new THREE.Color(.45, .45, .45), emissive: new THREE.Color(1, 1, 1), emissiveMap: tex, emissiveIntensity: .62, roughness: .55, alphaTest: .5, side: THREE.DoubleSide, envMapIntensity: .7 });
+  const m = new THREE.MeshStandardMaterial({ map: tex, color: new THREE.Color(.36, .36, .36), emissive: new THREE.Color(1, 1, 1), emissiveMap: tex, emissiveIntensity: .78,
+    roughness: .52, alphaTest: .45, side: THREE.DoubleSide, envMapIntensity: .22 });
   m.toneMapped = false; return m;
 }
 // a berry = its body mesh + crossed leaf cards (shared geometry/materials per flavour)
@@ -42,12 +44,39 @@ function parse(buf){
   });
   return { prims, extras: json.extras || {} };
 }
+// Boost saturation & crispness in-place on the decoded WebP atlas so berries & leaves look vivid and appetizing
+function enhanceAtlas(src, isLeaf){
+  try {
+    const w = src.width, h = src.height; if (!w || !h) return src;
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(src, 0, 0);
+    const id = ctx.getImageData(0, 0, w, h), d = id.data;
+    const sat = isLeaf ? 1.42 : 1.34, con = isLeaf ? 1.12 : 1.10, mid = 128;
+    for (let i = 0; i < d.length; i += 4){
+      if (d[i + 3] < 8) continue;
+      let r = d[i], g = d[i + 1], b = d[i + 2];
+      // contrast around mid-grey
+      r = (r - mid) * con + mid; g = (g - mid) * con + mid; b = (b - mid) * con + mid;
+      // saturation boost in luma space
+      const l = 0.299 * r + 0.587 * g + 0.114 * b;
+      r = l + (r - l) * sat; g = l + (g - l) * sat; b = l + (b - l) * sat;
+      d[i] = r < 0 ? 0 : r > 255 ? 255 : r;
+      d[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+      d[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+    }
+    ctx.putImageData(id, 0, 0);
+    if (src.close) src.close();
+    return cv;
+  } catch (e) { return src; }
+}
 async function blobTex(blob, clamp){
   let src;
   if (window.createImageBitmap){ try { src = await createImageBitmap(blob); } catch (e) { src = null; } }
   if (!src){ src = new Image(); src.src = URL.createObjectURL(blob); await src.decode(); }
+  src = enhanceAtlas(src, clamp);
   const t = new THREE.Texture(src); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
-  t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return t;
+  t.anisotropy = maxAniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 // -> Promise<{ geo, mat, extras }>; shared per flavour (one geometry + one material, reused by every berry of that flavour)
 export function loadBerry(url){

@@ -1,7 +1,7 @@
 // Procedural 3D gift boxes for the «Собери набор» builder. Loaded lazily (only when the cart opens).
 import * as THREE from './three.module.min.js';
 import { RoomEnvironment } from './RoomEnvironment.js';
-import { loadBerry, makeBerry } from './berry3d.js';
+import { loadBerry, makeBerry, setMaxAnisotropy } from './berry3d.js';
 const MESH = (id) => new URL('../berries/' + id + '.glb', import.meta.url).href;
 
 // real boxes (1 cm = 0.13 units); sizes from the shop photos
@@ -351,7 +351,8 @@ export function layoutSlots(B, cap){
 /* ---------- the viewer ---------- */
 export function createViewer(canvas, opts = {}){
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
+  setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
@@ -374,26 +375,28 @@ export function createViewer(canvas, opts = {}){
     const w = canvas.clientWidth || 300, h = canvas.clientHeight || 300; renderer.setSize(w, h, false); cam.aspect = w / h;
     const B = box ? box.B : BOXES.redL; let pts = [];
     if (box){
-      const keepT = lidT, keepR = rotY; lidT = 1; rotY = 0; applyLid(); root.updateMatrixWorld(true);
-      const rr = root.rotation.y, rx = root.rotation.x, sc = root.scale.x; root.rotation.set(0, 0, 0); root.scale.setScalar(1); root.updateMatrixWorld(true);
-      const bb = new THREE.Box3(); box.group.children.forEach(c => { if (c !== box.lid) bb.expandByObject(c); });
-      const lb = new THREE.Box3().setFromObject(box.lid); lidT = keepT; rotY = keepR; applyLid(); root.rotation.set(rx, rr, 0); root.scale.setScalar(sc); root.updateMatrixWorld(true);
-      const add = (b3, angs, top) => angs.forEach(an => { const ca = Math.cos(an), sa = Math.sin(an);
-        [b3.min.x, b3.max.x].forEach(x => [b3.min.z, b3.max.z].forEach(z => [b3.min.y, b3.max.y + top].forEach(y => pts.push(new THREE.Vector3(x * ca + z * sa, y, -x * sa + z * ca))))); });
-      const all = []; for (let a = 0; a < 16; a++) all.push(a / 16 * Math.PI * 2);
-      const rad = Math.hypot(Math.max(-bb.min.x, bb.max.x), Math.max(-bb.min.z, bb.max.z)) * .93;     // corners of square boxes swing a bit outside the frame — fine
-      all.forEach(an => [bb.min.y, bb.max.y + .2].forEach(y => pts.push(new THREE.Vector3(Math.cos(an) * rad, y, Math.sin(an) * rad))));
-      lb.max.y = lb.min.y + (lb.max.y - lb.min.y) * .12; add(lb, [0], 0);          // the leaning lid may run off the top edge: the berries get the frame
-    } else pts = [new THREE.Vector3(-1.5, 0, -1.5), new THREE.Vector3(1.5, 1.5, 1.5)];
+      // Fit tightly to the actual box footprint (not a bloated diagonal circle or far-back leaning lid) so the box & berries fill the frame boldly
+      const outPts = outline(B, .05, 36);
+      const topY = B.h + (B.lidRaise || 0) + .12;
+      const angs = [-.38, 0, .38];
+      angs.forEach(an => {
+        const ca = Math.cos(an), sa = Math.sin(an);
+        outPts.forEach(([ox, oy]) => {
+          const z = -oy, rx = ox * ca + z * sa, rz = -ox * sa + z * ca;
+          pts.push(new THREE.Vector3(rx, 0, rz), new THREE.Vector3(rx, topY, rz));
+        });
+      });
+    } else pts = [new THREE.Vector3(-1.3, 0, -1.3), new THREE.Vector3(1.3, 1.0, 1.3)];
     let ymin = 1e9, ymax = -1e9; pts.forEach(p => { ymin = Math.min(ymin, p.y); ymax = Math.max(ymax, p.y); });
-    const cy = ymin + (ymax - ymin) * .38, tgt = new THREE.Vector3(0, cy, 0);
-    let lo = 1, hi = 60;
+    const cy = ymin + (ymax - ymin) * .42, tgt = new THREE.Vector3(0, cy, -.03);
+    const maxX = .92, topLim = .78, botLim = -.86;
+    let lo = .8, hi = 40;
     for (let k = 0; k < 26; k++){
-      const d = (lo + hi) / 2; cam.position.set(0, cy + d * Math.sin(PITCH), d * Math.cos(PITCH)); cam.lookAt(tgt); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
-      let ok = true; for (const p of pts){ const q = p.clone().project(cam); if (Math.abs(q.x) > .93 || Math.abs(q.y) > .9 || q.z > 1){ ok = false; break; } }
+      const d = (lo + hi) / 2; cam.position.set(0, cy + d * Math.sin(PITCH), d * Math.cos(PITCH) - .03); cam.lookAt(tgt); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+      let ok = true; for (const p of pts){ const q = p.clone().project(cam); if (Math.abs(q.x) > maxX || q.y > topLim || q.y < botLim || q.z > 1){ ok = false; break; } }
       if (ok) hi = d; else lo = d;
     }
-    cam.position.set(0, cy + hi * Math.sin(PITCH), hi * Math.cos(PITCH)); cam.lookAt(tgt); cam.updateProjectionMatrix(); dirty = 2;
+    cam.position.set(0, cy + hi * Math.sin(PITCH), hi * Math.cos(PITCH) - .03); cam.lookAt(tgt); cam.updateProjectionMatrix(); dirty = 2;
   }
   function disposeObj(o){ o.traverse(m => { if (m.geometry) m.geometry.dispose(); const mm = Array.isArray(m.material) ? m.material : (m.material ? [m.material] : []); mm.forEach(x => { if (x.map && !Object.values(texCache).includes(x.map) && x.map !== blob) x.map.dispose(); x.dispose(); }); }); }
   function setBox(id, c){
