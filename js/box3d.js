@@ -359,9 +359,9 @@ export function createViewer(canvas, opts = {}){
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(renderer), .04).texture; pm.dispose();
   const cam = new THREE.PerspectiveCamera(30, 1, .1, 60);
   scene.add(new THREE.HemisphereLight('#ffffff', '#ffd6ec', .55));
-  const sun = new THREE.DirectionalLight('#ffffff', 1.6); sun.position.set(2.6, 6, 3.2); sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024); sun.shadow.camera.left = sun.shadow.camera.bottom = -3.2; sun.shadow.camera.right = sun.shadow.camera.top = 3.2; sun.shadow.radius = 6; sun.shadow.bias = -.0008; sun.shadow.normalBias = .02; scene.add(sun);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShadowMaterial({ opacity: .16 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  const sun = new THREE.DirectionalLight('#fff8fc', 1.75); sun.position.set(1.8, 6.8, 2.8); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024); sun.shadow.camera.left = sun.shadow.camera.bottom = -3.0; sun.shadow.camera.right = sun.shadow.camera.top = 3.0; sun.shadow.radius = 4; sun.shadow.bias = -.0008; sun.shadow.normalBias = .02; scene.add(sun);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShadowMaterial({ opacity: .22 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   const root = new THREE.Group(); scene.add(root);
   const loader = new THREE.TextureLoader(), texCache = {}, blob = blobTex();
   const sheetTex = (url, cb) => { let t = texCache[url]; if (t){ if (t.userData.ok) cb(t); else t.userData.cbs.push(cb); return t; }
@@ -369,34 +369,31 @@ export function createViewer(canvas, opts = {}){
     const im = new Image(); im.decoding = 'async'; im.onload = () => { t.image = im; t.needsUpdate = true; t.userData.ok = true; t.userData.cbs.forEach(f => f(t)); t.userData.cbs = []; dirty = 2; }; im.src = url; return t; };
   const tex = (url) => texCache[url] || (texCache[url] = loader.load(url, () => { dirty = 2; }, undefined, () => {}), texCache[url].colorSpace = THREE.SRGBColorSpace, texCache[url].anisotropy = 4, texCache[url]);
   const PLANE = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), FLAT = PLANE; let SEQ = 0; const _v = new THREE.Vector3();
-  let box = null, boxId = null, berries = [], lidOpen = 1, lidT = 1, rotY = -.35, rotV = 0, tiltX = 0, drag = null, dirty = 2, items = [], lastInput = -9, running = false, tPrev = 0, Tm = 0, swap = 1;
-  const PITCH = 1.12;                                  // ~59° looking down, like a photo of an open gift box
+  let box = null, boxId = null, berries = [], lidOpen = 1, lidT = 1, rotY = 0, rotV = 0, tiltX = 0, drag = null, dirty = 2, items = [], lastInput = -9, running = false, tPrev = 0, Tm = 0, swap = 1;
+  const PITCH = 1.18;                                  // ~68° looking down into the open box, straight-on symmetric hero framing
   function fit(){
     const w = canvas.clientWidth || 300, h = canvas.clientHeight || 300; renderer.setSize(w, h, false); cam.aspect = w / h;
     const B = box ? box.B : BOXES.redL; let pts = [];
     if (box){
       // Fit tightly to the actual box footprint (not a bloated diagonal circle or far-back leaning lid) so the box & berries fill the frame boldly
-      const outPts = outline(B, .05, 36);
-      const topY = B.h + (B.lidRaise || 0) + .12;
-      const angs = [-.38, 0, .38];
-      angs.forEach(an => {
-        const ca = Math.cos(an), sa = Math.sin(an);
-        outPts.forEach(([ox, oy]) => {
-          const z = -oy, rx = ox * ca + z * sa, rz = -ox * sa + z * ca;
-          pts.push(new THREE.Vector3(rx, 0, rz), new THREE.Vector3(rx, topY, rz));
-        });
+      const outPts = outline(B, .03, 40);
+      const topY = B.h + (B.lidRaise || 0) + .06;
+      outPts.forEach(([ox, oy]) => {
+        const z = -oy;
+        pts.push(new THREE.Vector3(ox, 0, z), new THREE.Vector3(ox, topY, z));
       });
     } else pts = [new THREE.Vector3(-1.3, 0, -1.3), new THREE.Vector3(1.3, 1.0, 1.3)];
     let ymin = 1e9, ymax = -1e9; pts.forEach(p => { ymin = Math.min(ymin, p.y); ymax = Math.max(ymax, p.y); });
-    const cy = ymin + (ymax - ymin) * .42, tgt = new THREE.Vector3(0, cy, -.03);
-    const maxX = .92, topLim = .78, botLim = -.86;
-    let lo = .8, hi = 40;
+    const cy = ymin + (ymax - ymin) * .44, zOff = B.shape === 'heart' ? -.02 : -.02, tgt = new THREE.Vector3(0, cy, zOff);
+    const isMob = w < 520;
+    const maxX = isMob ? .96 : .90, topLim = isMob ? .75 : .78, botLim = isMob ? -.96 : -.86;
+    let lo = .6, hi = 36;
     for (let k = 0; k < 26; k++){
-      const d = (lo + hi) / 2; cam.position.set(0, cy + d * Math.sin(PITCH), d * Math.cos(PITCH) - .03); cam.lookAt(tgt); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+      const d = (lo + hi) / 2; cam.position.set(0, cy + d * Math.sin(PITCH), d * Math.cos(PITCH) + zOff); cam.lookAt(tgt); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
       let ok = true; for (const p of pts){ const q = p.clone().project(cam); if (Math.abs(q.x) > maxX || q.y > topLim || q.y < botLim || q.z > 1){ ok = false; break; } }
       if (ok) hi = d; else lo = d;
     }
-    cam.position.set(0, cy + hi * Math.sin(PITCH), hi * Math.cos(PITCH) - .03); cam.lookAt(tgt); cam.updateProjectionMatrix(); dirty = 2;
+    cam.position.set(0, cy + hi * Math.sin(PITCH), hi * Math.cos(PITCH) + zOff); cam.lookAt(tgt); cam.updateProjectionMatrix(); dirty = 2;
   }
   function disposeObj(o){ o.traverse(m => { if (m.geometry) m.geometry.dispose(); const mm = Array.isArray(m.material) ? m.material : (m.material ? [m.material] : []); mm.forEach(x => { if (x.map && !Object.values(texCache).includes(x.map) && x.map !== blob) x.map.dispose(); x.dispose(); }); }); }
   function setBox(id, c){
@@ -474,15 +471,13 @@ export function createViewer(canvas, opts = {}){
   function setItems(list, dropNew = true){ items = list.filter(x => x.qty > 0); layoutBerries(dropNew); }
   function applyLid(){
     if (!box) return; const B = box.B, t = lidT, e = t * t * (3 - 2 * t);
-    if (B.lid === 'hinge'){ box.lid.rotation.x = -1.95 * e; }
+    // Retract open lid cleanly out of view so it never pokes behind the top status pill; glides down smoothly when closed
+    box.lid.visible = e < .96;
+    if (B.lid === 'hinge'){ box.lid.rotation.x = -2.15 * e; }
     else {
-      // lift the lid up, then lean it against the back of the box
-      // closed pose -> lifted -> leaning against the back of the box, top facing the viewer
-      const oy = B.d * .47 + .04, oz = -(B.d * .5 + B.d * .19 + B.lidH * .9 + .06), arc = Math.sin(e * Math.PI) * .7;
-      // once open, the lid stays behind the box from the viewer's side (it never swings in front of the berries)
-      const wr = Math.atan2(Math.sin(rotY), Math.cos(rotY)), a = -wr * e;
-      box.lid.position.set(oz * e * Math.sin(a), (B.h + .02 + (B.lidRaise || 0)) * (1 - e) + oy * e + arc, oz * e * Math.cos(a));
-      box.lid.rotation.order = 'YXZ'; box.lid.rotation.set(e * 1.18, a, 0);
+      const baseY = B.h + .02 + (B.lidRaise || 0);
+      box.lid.position.set(0, baseY + e * 3.4, -e * 1.8);
+      box.lid.rotation.order = 'YXZ'; box.lid.rotation.set(e * .45, 0, 0);
     }
     dirty = 2;
   }
@@ -501,7 +496,7 @@ export function createViewer(canvas, opts = {}){
   }
   function update(rdt){
     const dt = Math.min(.05, rdt); Tm += dt;
-    if (!drag){ rotY += rotV * dt; rotV *= Math.exp(-3 * dt); if (Tm - lastInput > 2.5){ rotY += dt * .22; } if (Tm - lastInput > 2.5) tiltX *= Math.exp(-1.2 * dt); }
+    if (!drag){ rotY += rotV * dt; rotV *= Math.exp(-3.5 * dt); if (Tm - lastInput > 2.0) tiltX *= Math.exp(-1.8 * dt); }
     root.rotation.y = rotY; root.rotation.x = tiltX;
     if (Math.abs(lidT - lidOpen) > .001){ lidT += Math.sign(lidOpen - lidT) * Math.min(Math.abs(lidOpen - lidT), rdt * 1.4); } applyLid();
     // v15: berries stay in the scene while the lid closes; an opaque lid hides them by depth, windows and clear lids show them
