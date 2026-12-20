@@ -2,12 +2,11 @@
 (function(){
   var KB = window.__KB; if (!KB) return;
   var TG = 'https://t.me/shokoklubnika', KEY = 'kvsh-set-v1', SCRIPT_SRC = document.currentScript && document.currentScript.src;
-  // number of places in every box (editable): berries beyond this do not fit
   // number of places in every box (counted on the layout photos; editable): berries beyond this do not fit
   var CAP = { kraft20: 12, kraft10: 4, goldheart: 11, redL: 13, redM: 10, redS: 7 };
   var BOXES = [
-    { id: 'kraft20',   name: 'Крафт с окном 20×12', size: '20×12×4 см',   c1: '#c39a6b', c2: '#e6f5ff', shape: 'window' },
-    { id: 'kraft10',   name: 'Мини крафт с окном',  size: '10×8×3,5 см',  c1: '#c39a6b', c2: '#e6f5ff', shape: 'window' },
+    { id: 'kraft20',   name: 'Крафт с окном 20×12', size: '20×12×4 см',   c1: '#c39a6b', c2: '#fff2f8', shape: 'window' },
+    { id: 'kraft10',   name: 'Мини крафт с окном',  size: '10×8×3,5 см',  c1: '#c39a6b', c2: '#fff2f8', shape: 'window' },
     { id: 'goldheart', name: 'Золотое сердце',      size: '21,5×20×5 см', c1: '#d6aa52', c2: '#ffffff', shape: 'heart' },
     { id: 'redL',      name: 'Красное сердце L',    size: '21×19×9 см',   c1: '#c3141c', c2: '#ffffff', shape: 'heart' },
     { id: 'redM',      name: 'Красное сердце M',    size: '18×17×7,5 см', c1: '#c3141c', c2: '#ffffff', shape: 'heart' },
@@ -30,10 +29,42 @@
     KB.list.forEach(function(b){ if (st.items[b.id]){ if (!any){ lines.push('Хочу положить в неё:'); any = true; } lines.push('— ' + b.plain + ' × ' + st.items[b.id]); } });
     lines.push(any ? 'Всего ягод: ' + total() + '.' : 'Сколько ягод нужно — подскажу.'); lines.push('Повод / пожелания к коробке: '); return lines.join('\n'); }
   function $(s, r){ return (r || document).querySelector(s); }
-  function icon(shape, c1, c2){
-    var p = { heart: '<path d="M24 41C12 33 6 25 6 17.5 6 11.6 10.4 8 15.4 8c3.6 0 6.6 1.9 8.6 4.8C26 9.9 29 8 32.6 8 37.6 8 42 11.6 42 17.5 42 25 36 33 24 41Z"/>', oval: '<ellipse cx="24" cy="25" rx="19" ry="13"/>', round: '<circle cx="24" cy="24" r="16"/>', window: '<rect x="7" y="9" width="34" height="30" rx="2.5"/>', rect: '<rect x="7" y="9" width="34" height="30" rx="2.5"/>' }[shape];
-    var extra = shape === 'window' ? '<rect x="14" y="15.5" width="20" height="17" rx="1.5" fill="' + c2 + '" stroke="none"/>' : shape === 'oval' ? '<path d="M5.6 28.5c4 5.4 11 8.5 18.4 8.5s14.4-3.1 18.4-8.5" fill="none" stroke="#fff" stroke-width="3"/>' : '';
-    return '<svg viewBox="0 0 48 48" aria-hidden="true"><g fill="' + c1 + '" stroke="rgba(58,13,36,.18)" stroke-width="1.2">' + p + '</g>' + extra + '</svg>';
+  function icon(id, shape){
+    var gid = 'bxG_' + id;
+    if (shape === 'window'){
+      var mini = id === 'kraft10';
+      var bx = mini ? 10 : 5, bw = mini ? 28 : 38, by = mini ? 10 : 9, bh = mini ? 28 : 30;
+      var wx = mini ? 15.5 : 11.5, ww = mini ? 17 : 25, wy = mini ? 15.5 : 14.5, wh = mini ? 17 : 19;
+      return '<svg viewBox="0 0 48 48" aria-hidden="true">' +
+        '<defs>' +
+          '<linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#e5be90"/><stop offset="55%" stop-color="#c9955d"/><stop offset="100%" stop-color="#a56e39"/></linearGradient>' +
+          '<linearGradient id="' + gid + 'w" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="55%" stop-color="#fff0f8"/><stop offset="100%" stop-color="#ffd5ec"/></linearGradient>' +
+        '</defs>' +
+        '<rect x="' + bx + '" y="' + (by + 2) + '" width="' + bw + '" height="' + bh + '" rx="5" fill="rgba(90,32,10,.16)"/>' +
+        '<rect x="' + bx + '" y="' + by + '" width="' + bw + '" height="' + bh + '" rx="5" fill="url(#' + gid + ')" stroke="#8c5827" stroke-opacity=".35" stroke-width="1"/>' +
+        '<rect x="' + (bx + 1.5) + '" y="' + (by + 1.5) + '" width="' + (bw - 3) + '" height="' + (bh - 3) + '" rx="3.8" fill="none" stroke="rgba(255,244,230,.55)" stroke-width="1"/>' +
+        '<rect x="' + wx + '" y="' + wy + '" width="' + ww + '" height="' + wh + '" rx="3" fill="url(#' + gid + 'w)" stroke="rgba(140,88,39,.3)" stroke-width="1"/>' +
+        '<path d="M' + (wx + 2.5) + ' ' + (wy + wh - 3) + 'L' + (wx + ww * 0.48) + ' ' + (wy + 2.5) + 'H' + (wx + ww * 0.68) + 'L' + (wx + 6.5) + ' ' + (wy + wh - 3) + 'Z" fill="rgba(255,255,255,.85)"/>' +
+        '<circle cx="' + (wx + ww * 0.66) + '" cy="' + (wy + wh * 0.62) + '" r="2.2" fill="#ff3db8" fill-opacity=".35"/>' +
+      '</svg>';
+    }
+    var gold = id === 'goldheart';
+    var sc = id === 'redS' ? 0.86 : id === 'redM' ? 0.93 : 1;
+    var s1 = gold ? '#ffe9a3' : '#ff5e7e';
+    var s2 = gold ? '#e0ab43' : '#e0163b';
+    var s3 = gold ? '#9f6a14' : '#8c071f';
+    var stCol = gold ? 'rgba(130,82,12,.38)' : 'rgba(110,6,26,.35)';
+    return '<svg viewBox="0 0 48 48" aria-hidden="true">' +
+      '<defs>' +
+        '<linearGradient id="' + gid + '" x1="15%" y1="5%" x2="85%" y2="95%"><stop offset="0%" stop-color="' + s1 + '"/><stop offset="52%" stop-color="' + s2 + '"/><stop offset="100%" stop-color="' + s3 + '"/></linearGradient>' +
+      '</defs>' +
+      '<g transform="translate(24 24) scale(' + sc + ') translate(-24 -24)">' +
+        '<path d="M24 43C11.8 34.8 5.5 26.6 5.5 18.7 5.5 12.6 10.1 8.8 15.3 8.8c3.7 0 6.7 2 8.7 4.9 2-2.9 5-4.9 8.7-4.9 5.2 0 9.8 3.8 9.8 9.9 0 7.9-6.3 16.1-18.5 24.3Z" fill="rgba(90,10,40,.16)"/>' +
+        '<path d="M24 41.2C11.8 33 5.5 24.8 5.5 16.9 5.5 10.8 10.1 7 15.3 7c3.7 0 6.7 2 8.7 4.9 2-2.9 5-4.9 8.7-4.9 5.2 0 9.8 3.8 9.8 9.9 0 7.9-6.3 16.1-18.5 24.3Z" fill="url(#' + gid + ')" stroke="' + stCol + '" stroke-width="1"/>' +
+        '<path d="M11.2 15.2c.5-3.2 2.9-5.1 5.8-5.1 1.6 0 3 .6 4.1 1.7" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="2.4" stroke-linecap="round"/>' +
+        '<circle cx="10.8" cy="19.6" r="1.3" fill="rgba(255,255,255,.65)"/>' +
+      '</g>' +
+    '</svg>';
   }
   /* ---------- markup ---------- */
   var cartBtn = $('#cartBtn'), badge = $('#cartN');
@@ -47,10 +78,18 @@
           '<div class="set-tools"><button type="button" class="chip" id="lidBtn">Закрыть крышку</button><span class="set-tip">Тяните, чтобы повернуть</span></div>' +
           '<div class="set-empty" id="setEmpty">Добавьте клубнику — она появится в коробке</div><div class="set-fill" id="setFill" aria-live="polite"><b id="fillN"></b><i><s id="fillBar"></s></i><span id="fillT"></span></div></div>' +
         '<div class="set-side">' +
-          '<h3>Выберите коробку</h3><div class="boxes" id="boxList" role="radiogroup" aria-label="Коробка"></div>' +
-          '<a class="bx-custom" id="customBox" target="_blank" rel="noopener noreferrer" href="' + TG + '"><i aria-hidden="true">✦</i><span><b>Коробка своей формы</b>Нужна другая форма или размер? Напишите нам — подберём коробку под ваш повод и количество ягод.</span><em aria-hidden="true">→</em></a>' +
-          '<h3>Клубника в наборе <b id="setCnt"></b></h3><p class="set-warn" id="setWarn" role="alert"></p><ul class="set-list" id="setList"></ul>' +
-          '<div class="set-add" id="setAdd"></div>' +
+          '<div class="set-sec set-sec-berries">' +
+            '<div class="set-sh"><h3>Клубника в наборе</h3><b class="set-cnt" id="setCnt"></b></div>' +
+            '<div class="set-prog" id="setProg" aria-hidden="true"><span id="sideBar"></span></div>' +
+            '<p class="set-warn" id="setWarn" role="alert"></p>' +
+            '<ul class="set-list" id="setList"></ul>' +
+            '<div class="set-add" id="setAdd"></div>' +
+          '</div>' +
+          '<div class="set-sec set-sec-boxes">' +
+            '<div class="set-sh"><h3>Выберите коробку</h3></div>' +
+            '<div class="boxes" id="boxList" role="radiogroup" aria-label="Коробка"></div>' +
+            '<a class="bx-custom" id="customBox" target="_blank" rel="noopener noreferrer" href="' + TG + '"><i aria-hidden="true">✦</i><span><b>Коробка своей формы</b>Нужна другая форма или размер? Напишите нам — подберём коробку под ваш повод и количество ягод.</span><em aria-hidden="true">→</em></a>' +
+          '</div>' +
           '<div class="set-sum none" id="setSum" aria-live="polite"></div>' +
           '<p class="set-note">Сроки и доставку уточним в Telegram. Не нашли подходящую коробку? <a id="customBox2" target="_blank" rel="noopener noreferrer" href="' + TG + '">Закажите коробку своей формы</a>.</p>' +
           '<div class="set-cta"><a class="btn btn-solid" id="setSend" target="_blank" rel="noopener noreferrer" href="' + TG + '">Отправить в Telegram</a><button class="btn btn-ghost2" type="button" id="setCopy">Скопировать заказ</button></div>' +
@@ -59,8 +98,8 @@
     '</section>';
   document.body.appendChild(dr);
   var boxList = $('#boxList'), list = $('#setList'), addRow = $('#setAdd');
-  boxList.innerHTML = BOXES.map(function(b){ return '<button type="button" role="radio" class="bx" data-box="' + b.id + '">' + icon(b.shape, b.c1, b.c2) + '<span>' + b.name + '<em>' + b.size + ' · ' + berries(CAP[b.id]) + '</em>' + (BP[b.id] ? '<u class="bxp">' + money(BP[b.id]) + '</u>' : '') + '</span></button>'; }).join('');
-  addRow.innerHTML = '<span>Добавить ещё:</span><div class="set-mini">' + KB.list.map(function(b){ return '<button type="button" class="mini" data-add="' + b.id + '" title="' + b.plain + '" aria-label="Добавить: ' + b.plain + '"><img data-src="' + b.poster + '" alt=""></button>'; }).join('') + '</div>';
+  boxList.innerHTML = BOXES.map(function(b){ return '<button type="button" role="radio" class="bx" data-box="' + b.id + '">' + icon(b.id, b.shape) + '<span class="bx-in"><b>' + b.name + '</b><em>' + b.size + ' · ' + berries(CAP[b.id]) + '</em>' + (BP[b.id] ? '<u class="bxp">' + money(BP[b.id]) + '</u>' : '') + '</span></button>'; }).join('');
+  addRow.innerHTML = '<span class="set-add-lbl">Добавить ещё:</span><div class="set-mini">' + KB.list.map(function(b){ return '<button type="button" class="mini" data-add="' + b.id + '" title="' + b.plain + '" aria-label="Добавить: ' + b.plain + '"><img data-src="' + b.poster + '" alt=""></button>'; }).join('') + '</div>';
   /* box prices (from the BOX_PRICES constant in index.html): fixed price per box, independent of the chocolate */
   function boxPrice(){ return BP[st.box] || 0; }
   function boxCount(){ return 1; }            // the builder holds one box
@@ -78,9 +117,10 @@
   }
   function render(){
     var n = total(); badge.textContent = n; badge.classList.toggle('on', n > 0); cartBtn.setAttribute('aria-label', 'Набор: ' + n + ' шт.');
-    var c = cap(), over = n > c, left = c - n;
-    $('#setCnt').textContent = '· ' + n + ' из ' + c;
-    $('#fillN').textContent = Math.min(n, c) + ' из ' + c; $('#fillBar').style.width = Math.min(100, n / c * 100) + '%';
+    var c = cap(), over = n > c, left = c - n, pct = Math.min(100, n / c * 100) + '%';
+    var cnt = $('#setCnt'); cnt.textContent = n + ' из ' + c; cnt.classList.toggle('full', n === c); cnt.classList.toggle('over', over);
+    var prog = $('#setProg'); prog.classList.toggle('full', n === c); prog.classList.toggle('over', over); $('#sideBar').style.width = pct;
+    $('#fillN').textContent = Math.min(n, c) + ' из ' + c; $('#fillBar').style.width = pct;
     $('#fillT').textContent = over ? 'Не помещается: ' + (n - c) : left > 0 ? 'Можно добавить ещё: ' + left : 'Коробка заполнена ✓';
     var fe = $('#setFill'); fe.classList.toggle('full', n === c); fe.classList.toggle('over', over);
     var bg = bigger(), w = $('#setWarn');
@@ -90,8 +130,8 @@
     $('#setEmpty').classList.toggle('on', !n);
     [].forEach.call(boxList.children, function(el){ var on = el.getAttribute('data-box') === st.box; el.classList.toggle('on', on); el.setAttribute('aria-checked', on); });
     list.innerHTML = KB.list.filter(function(b){ return st.items[b.id]; }).map(function(b){
-      return '<li><img src="' + b.poster + '" alt=""><span class="snm">' + b.plain + '</span><span class="qty"><button type="button" data-dec="' + b.id + '" aria-label="Меньше">−</button><b>' + st.items[b.id] + '</b><button type="button" data-inc="' + b.id + '" aria-label="Больше">+</button></span><button type="button" class="rm" data-rm="' + b.id + '" aria-label="Убрать">×</button></li>';
-    }).join('') || '<li class="none">Пока пусто. Нажмите «Добавить в набор» под любой клубникой.</li>';
+      return '<li><span class="set-th"><img src="' + b.poster + '" alt=""></span><span class="snm">' + b.plain + '</span><span class="qty"><button type="button" class="q-dec" data-dec="' + b.id + '" aria-label="Меньше">−</button><b>' + st.items[b.id] + '</b><button type="button" class="q-inc" data-inc="' + b.id + '" aria-label="Больше">+</button></span><button type="button" class="rm" data-rm="' + b.id + '" aria-label="Убрать">×</button></li>';
+    }).join('') || '<li class="none">Пока пусто. Нажмите «Добавить в набор» под любой клубникой или выберите ниже.</li>';
     var S = sums(), se = $('#setSum'); se.classList.toggle('none', !S.n);
     se.classList.toggle('none', !S.price);
     se.innerHTML = S.price ? '<span>Итого</span><b>' + money(S.price * boxCount()) + '</b><em>' + boxName() + ' — ' + money(S.price) + ' за коробку' + (S.n ? '' : ' · добавьте клубнику') + '</em>' : '';
