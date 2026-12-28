@@ -3,7 +3,9 @@
   var KB = window.__KB; if (!KB) return;
   var TG = 'https://t.me/shokoklubnika', KEY = 'kvsh-set-v1', SCRIPT_SRC = document.currentScript && document.currentScript.src;
   // number of places in every box (counted on the layout photos; editable): berries beyond this do not fit
-  var CAP = { kraft20: 12, kraft10: 4, goldheart: 11, redL: 13, redM: 10, redS: 7 };
+  var CAP = { kraft20: 10, kraft10: 4, goldheart: 11, redL: 13, redM: 10, redS: 7 };
+  // displayed berry count where it differs from the number of places (kraft 20×12 holds 8–10 berries, up to 10 places in the builder)
+  var CAP_LABEL = { kraft20: '8–10 ягод' };
   var BOXES = [
     { id: 'kraft20',   name: 'Крафт с окном 20×12', size: '20×12×4 см',   c1: '#c39a6b', c2: '#fff2f8', shape: 'window' },
     { id: 'kraft10',   name: 'Мини крафт с окном',  size: '10×8×3,5 см',  c1: '#c39a6b', c2: '#fff2f8', shape: 'window' },
@@ -23,7 +25,8 @@
   function bigger(){ var best = null; BOXES.forEach(function(b){ if (CAP[b.id] > cap() && (!best || CAP[b.id] < CAP[best.id])) best = b; }); return best; }
   function plural(n, a, b, c){ var m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c; }
   function berries(n){ return n + ' ' + plural(n, 'ягода', 'ягоды', 'ягод'); }
-  function fullMsg(){ var bg = bigger(); return 'Коробка заполнена: ' + cap() + ' из ' + cap() + '. ' + (bg ? 'Хотите больше — выберите «' + bg.name + '» (' + berries(CAP[bg.id]) + ').' : 'Это самая большая коробка. Нужно больше — напишите нам, соберём второй набор.'); }
+  function boxBerries(id){ return CAP_LABEL[id] || berries(CAP[id]); }
+  function fullMsg(){ var bg = bigger(); return 'Коробка заполнена: ' + (CAP_LABEL[st.box] ? boxBerries(st.box) : cap() + ' из ' + cap()) + '. ' + (bg ? 'Хотите больше — выберите «' + bg.name + '» (' + boxBerries(bg.id) + ').' : 'Это самая большая коробка. Нужно больше — напишите нам, соберём второй набор.'); }
   function boxObj(){ for (var i = 0; i < BOXES.length; i++) if (BOXES[i].id === st.box) return BOXES[i]; return BOXES[0]; }
   function customText(){ var lines = ['Здравствуйте! Нужна коробка другой формы или размера.']; var any = false;
     KB.list.forEach(function(b){ if (st.items[b.id]){ if (!any){ lines.push('Хочу положить в неё:'); any = true; } lines.push('— ' + b.plain + ' × ' + st.items[b.id]); } });
@@ -98,7 +101,7 @@
     '</section>';
   document.body.appendChild(dr);
   var boxList = $('#boxList'), list = $('#setList'), addRow = $('#setAdd');
-  boxList.innerHTML = BOXES.map(function(b){ return '<button type="button" role="radio" class="bx" data-box="' + b.id + '">' + icon(b.id, b.shape) + '<span class="bx-in"><b>' + b.name + '</b><em>' + b.size + ' · ' + berries(CAP[b.id]) + '</em>' + (BP[b.id] ? '<u class="bxp">' + money(BP[b.id]) + '</u>' : '') + '</span></button>'; }).join('');
+  boxList.innerHTML = BOXES.map(function(b){ return '<button type="button" role="radio" class="bx" data-box="' + b.id + '">' + icon(b.id, b.shape) + '<span class="bx-in"><b>' + b.name + '</b><em>' + b.size + ' · ' + boxBerries(b.id) + '</em>' + (BP[b.id] ? '<u class="bxp">' + money(BP[b.id]) + '</u>' : '') + '</span></button>'; }).join('');
   addRow.innerHTML = '<span class="set-add-lbl">Добавить ещё:</span><div class="set-mini">' + KB.list.map(function(b){ return '<button type="button" class="mini" data-add="' + b.id + '" title="' + b.plain + '" aria-label="Добавить: ' + b.plain + '"><img data-src="' + b.poster + '" alt=""></button>'; }).join('') + '</div>';
   /* box prices (from the BOX_PRICES constant in index.html): fixed price per box, independent of the chocolate */
   function boxPrice(){ return BP[st.box] || 0; }
@@ -106,7 +109,7 @@
   function sums(){ var n = total(), boxes = n ? boxCount() : 0, price = boxPrice(); return { price: price, boxes: boxes, now: price * boxes, n: n }; }
   function boxName(){ for (var i = 0; i < BOXES.length; i++) if (BOXES[i].id === st.box) return BOXES[i].name; return ''; }
   function orderText(){
-    var lines = ['Здравствуйте! Хочу собрать набор клубники в шоколаде.', 'Коробка: «' + boxName() + '» (' + boxObj().size + ') — ' + cap() + ' мест, заполнено ' + Math.min(total(), cap()) + ' из ' + cap() + '.'];
+    var lines = ['Здравствуйте! Хочу собрать набор клубники в шоколаде.', 'Коробка: «' + boxName() + '» (' + boxObj().size + ') — ' + (CAP_LABEL[st.box] || cap() + ' мест') + ', заполнено ' + Math.min(total(), cap()) + ' из ' + cap() + '.'];
     KB.list.forEach(function(b){ var q = st.items[b.id]; if (!q) return; lines.push('— ' + b.plain + ' × ' + q); });
     lines.push('Всего ягод: ' + total() + '.');
     var S = sums(); lines.push('Цена коробки: ' + money(S.price) + '.');
@@ -124,7 +127,7 @@
     $('#fillT').textContent = over ? 'Не помещается: ' + (n - c) : left > 0 ? 'Можно добавить ещё: ' + left : 'Коробка заполнена ✓';
     var fe = $('#setFill'); fe.classList.toggle('full', n === c); fe.classList.toggle('over', over);
     var bg = bigger(), w = $('#setWarn');
-    w.textContent = over ? 'В коробку «' + boxName() + '» помещается ' + berries(c) + ', а в наборе ' + n + '. Уберите ' + (n - c) + (bg && CAP[bg.id] >= n ? ' или выберите «' + bg.name + '» (' + berries(CAP[bg.id]) + ').' : ' или напишите нам — соберём вторую коробку.') : '';
+    w.textContent = over ? 'В коробку «' + boxName() + '» помещается ' + boxBerries(st.box) + ', а в наборе ' + n + '. Уберите ' + (n - c) + (bg && CAP[bg.id] >= n ? ' или выберите «' + bg.name + '» (' + boxBerries(bg.id) + ').' : ' или напишите нам — соберём вторую коробку.') : '';
     w.classList.toggle('on', over);
     [].forEach.call(dr.querySelectorAll('[data-inc],[data-add]'), function(el){ el.classList.toggle('dis', n >= c); el.setAttribute('aria-disabled', n >= c); });
     $('#setEmpty').classList.toggle('on', !n);
@@ -160,7 +163,7 @@
     var t = e.target.closest('[data-close],[data-box],[data-inc],[data-dec],[data-rm],[data-add]'); if (!t) return;
     if (t.hasAttribute('data-close')) return close();
     var id;
-    if ((id = t.getAttribute('data-box'))){ st.box = id; render(); if (viewer) viewer.toggleLid(true), lidLabel(); if (total() > cap()) toast(null, 'В эту коробку помещается ' + berries(cap()) + ', а в наборе ' + total() + '.'); return; }
+    if ((id = t.getAttribute('data-box'))){ st.box = id; render(); if (viewer) viewer.toggleLid(true), lidLabel(); if (total() > cap()) toast(null, 'В эту коробку помещается ' + boxBerries(st.box) + ', а в наборе ' + total() + '.'); return; }
     if ((id = t.getAttribute('data-inc')) || (id = t.getAttribute('data-add'))){ if (total() >= cap()){ toast(null, fullMsg()); var fe = $('#setFill'); if (fe.animate) fe.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 320 }); return; } st.items[id] = Math.min(99, (st.items[id] || 0) + 1); render(); if (viewer){ viewer.toggleLid(true); lidLabel(); } return; }
     if ((id = t.getAttribute('data-dec'))){ st.items[id] = (st.items[id] || 0) - 1; if (st.items[id] <= 0) delete st.items[id]; render(); return; }
     if ((id = t.getAttribute('data-rm'))){ delete st.items[id]; render(); return; }
